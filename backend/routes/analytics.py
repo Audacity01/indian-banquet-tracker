@@ -96,6 +96,50 @@ def get_vendor_comparison(category: str = None, db: Session = Depends(get_db)):
     return comparisons
 
 
+@router.get("/recent-activity")
+def get_recent_activity(db: Session = Depends(get_db)):
+    recent_events = (
+        db.query(Event)
+        .order_by(Event.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    recent_bids = (
+        db.query(Bid)
+        .order_by(Bid.submitted_at.desc())
+        .limit(5)
+        .all()
+    )
+    upcoming_events = (
+        db.query(Event)
+        .filter(Event.event_date >= func.now())
+        .order_by(Event.event_date.asc())
+        .limit(5)
+        .all()
+    )
+    return {
+        "recent_events": [
+            {"id": e.id, "name": e.name, "event_type": e.event_type, "status": e.status,
+             "event_date": e.event_date.isoformat() if e.event_date else None,
+             "budget": e.budget, "guest_count": e.guest_count}
+            for e in recent_events
+        ],
+        "recent_bids": [
+            {"id": b.id, "bid_amount": b.bid_amount, "status": b.status,
+             "vendor_name": b.vendor.name if b.vendor else None,
+             "event_name": b.event.name if b.event else None,
+             "submitted_at": b.submitted_at.isoformat() if b.submitted_at else None}
+            for b in recent_bids
+        ],
+        "upcoming_events": [
+            {"id": e.id, "name": e.name, "event_type": e.event_type,
+             "event_date": e.event_date.isoformat() if e.event_date else None,
+             "venue": e.venue, "city": e.city, "guest_count": e.guest_count}
+            for e in upcoming_events
+        ],
+    }
+
+
 @router.get("/cost-breakdown")
 def get_cost_breakdown(event_id: int = None, db: Session = Depends(get_db)):
     query = db.query(

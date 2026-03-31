@@ -35,3 +35,4 @@ export const getDashboard = () => API.get('/analytics/dashboard');
 export const getPriceAnalysis = () => API.get('/analytics/price-analysis');
 export const getVendorComparison = (params) => API.get('/analytics/vendor-comparison', { params });
 export const getCostBreakdown = (params) => API.get('/analytics/cost-breakdown', { params });
+export const getRecentActivity = () => API.get('/analytics/recent-activity');
