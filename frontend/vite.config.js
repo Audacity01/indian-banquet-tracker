@@ -15,4 +15,14 @@ export default defineConfig({
       '/health': apiTarget,
     },
   },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.js'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{js,jsx}'],
+      exclude: ['src/main.jsx', 'src/test/**', 'src/**/*.test.{js,jsx}'],
+      reporter: ['text', 'json-summary'],
+    },
+  },
 });
