@@ -1,0 +1,34 @@
+from typing import Any
+
+from fastapi import APIRouter
+
+from app.api.deps import DbSession
+from app.schemas.analytics import DashboardStats, PriceAnalysis, VendorPriceComparison
+from app.services import analytics as service
+
+router = APIRouter(prefix="/api/analytics", tags=["Analytics"])
+
+
+@router.get("/dashboard", response_model=DashboardStats)
+def dashboard(db: DbSession) -> DashboardStats:
+    return service.dashboard(db)
+
+
+@router.get("/price-analysis", response_model=list[PriceAnalysis])
+def price_analysis(db: DbSession) -> list[PriceAnalysis]:
+    return service.price_analysis(db)
+
+
+@router.get("/vendor-comparison", response_model=list[VendorPriceComparison])
+def vendor_comparison(db: DbSession, category: str | None = None) -> list[VendorPriceComparison]:
+    return service.vendor_comparison(db, category=category)
+
+
+@router.get("/recent-activity")
+def recent_activity(db: DbSession) -> dict[str, list[dict[str, Any]]]:
+    return service.recent_activity(db)
+
+
+@router.get("/cost-breakdown")
+def cost_breakdown(db: DbSession, event_id: int | None = None) -> list[dict[str, Any]]:
+    return service.cost_breakdown(db, event_id=event_id)

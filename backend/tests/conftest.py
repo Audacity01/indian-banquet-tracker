@@ -1,0 +1,61 @@
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.main import create_app
+
+
+@pytest.fixture
+def settings() -> Settings:
+    # An in-memory SQLite database per test; _env_file=None ignores any local .env file.
+    return Settings(database_url="sqlite://", _env_file=None)  # type: ignore[call-arg]
+
+
+@pytest.fixture
+def client(settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(settings)) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def make_event(client: TestClient) -> Any:
+    def _make(**overrides: Any) -> dict[str, Any]:
+        payload = {
+            "name": "Sharma Wedding",
+            "event_type": "Wedding",
+            "event_date": "2027-02-14T18:00:00",
+            "venue": "Sheesh Mahal Banquets",
+            "city": "Jaipur",
+            "guest_count": 400,
+            "budget": 1500000,
+        } | overrides
+        response = client.post("/api/events/", json=payload)
+        assert response.status_code == 201, response.text
+        return dict(response.json())
+
+    return _make
+
+
+@pytest.fixture
+def make_vendor(client: TestClient) -> Any:
+    def _make(**overrides: Any) -> dict[str, Any]:
+        payload = {"name": "Rajwada Caterers", "category": "Catering", "rating": 4.5} | overrides
+        response = client.post("/api/vendors/", json=payload)
+        assert response.status_code == 201, response.text
+        return dict(response.json())
+
+    return _make
+
+
+@pytest.fixture
+def make_bid(client: TestClient) -> Any:
+    def _make(event_id: int, vendor_id: int, **overrides: Any) -> dict[str, Any]:
+        payload = {"event_id": event_id, "vendor_id": vendor_id, "bid_amount": 250000} | overrides
+        response = client.post("/api/bids/", json=payload)
+        assert response.status_code == 201, response.text
+        return dict(response.json())
+
+    return _make
