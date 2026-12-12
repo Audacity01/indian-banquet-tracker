@@ -135,7 +135,7 @@ export default function Bids() {
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  if (error && !data) return <ErrorState message="Could not load bids." onRetry={reload} />;
+  if (error) return <ErrorState message="Could not load bids." onRetry={reload} />;
   if (!data) return <Spinner />;
 
   const items = data.items;
@@ -237,7 +237,7 @@ export default function Bids() {
                         Accept
                       </button>
                     )}
-                    {b.status === 'Pending' && (
+                    {(b.status === 'Pending' || b.status === 'Negotiating') && (
                       <button
                         className="btn btn-sm btn-danger"
                         onClick={() => changeStatus(b.id, 'Rejected')}

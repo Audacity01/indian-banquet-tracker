@@ -34,7 +34,7 @@ export default function PriceAnalysis() {
   const vendors = useApiData(fetchVendors);
 
   const error = prices.error || vendors.error;
-  if (error && (!prices.data || !vendors.data)) {
+  if (error) {
     const retry = () => {
       prices.reload();
       vendors.reload();

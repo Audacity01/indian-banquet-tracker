@@ -86,7 +86,7 @@ export default function Events() {
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  if (error && !data) return <ErrorState message="Could not load events." onRetry={reload} />;
+  if (error) return <ErrorState message="Could not load events." onRetry={reload} />;
   if (!data) return <Spinner />;
 
   const items = data.items;

@@ -32,7 +32,7 @@ export default function Dashboard() {
   );
   const { data, error, reload } = useApiData(fetchAll);
 
-  if (error && !data) {
+  if (error) {
     return <ErrorState message="Could not load the dashboard." onRetry={reload} />;
   }
   if (!data) return <Spinner />;

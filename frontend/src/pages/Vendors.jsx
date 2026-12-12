@@ -101,7 +101,7 @@ export default function Vendors() {
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  if (error && !data) return <ErrorState message="Could not load vendors." onRetry={reload} />;
+  if (error) return <ErrorState message="Could not load vendors." onRetry={reload} />;
   if (!data) return <Spinner />;
 
   const items = data.items;

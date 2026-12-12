@@ -102,4 +102,31 @@ describe('Bids form', () => {
     );
     expect(api.updateBid).toHaveBeenCalledWith(7, { status: 'Rejected' });
   });
+
+  it('offers Reject for a bid under negotiation too', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getBids).mockResolvedValue({
+      items: [{ ...pendingBid, status: 'Negotiating' }],
+      total: 1,
+    });
+    renderPage(<Bids />);
+
+    await user.click(await screen.findByRole('button', { name: 'Reject' }));
+
+    await waitFor(() => expect(api.updateBid).toHaveBeenCalledWith(7, { status: 'Rejected' }));
+  });
+});
+
+describe('Bids list', () => {
+  it('shows an error, not the previous rows, when a filtered load fails', async () => {
+    const user = userEvent.setup();
+    renderPage(<Bids />);
+    expect(await screen.findByText('Rajwada Caterers')).toBeInTheDocument();
+
+    vi.mocked(api.getBids).mockRejectedValue(new Error('Network Error'));
+    await user.selectOptions(screen.getByLabelText('Filter by status'), 'Accepted');
+
+    expect(await screen.findByText('Could not load bids.')).toBeInTheDocument();
+    expect(screen.queryByText('Rajwada Caterers')).not.toBeInTheDocument();
+  });
 });

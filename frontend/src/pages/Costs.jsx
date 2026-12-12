@@ -116,7 +116,7 @@ export default function Costs() {
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  if (error && !data) return <ErrorState message="Could not load costs." onRetry={reload} />;
+  if (error) return <ErrorState message="Could not load costs." onRetry={reload} />;
   if (!data) return <Spinner />;
 
   const items = data.items;
