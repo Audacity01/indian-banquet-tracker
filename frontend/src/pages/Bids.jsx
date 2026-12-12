@@ -1,184 +1,256 @@
-import { useState, useEffect } from 'react';
-import { getBids, createBid, updateBid, deleteBid, getEvents, getVendors } from '../services/api';
-import { useToast } from '../components/Toast';
+import { useCallback, useState } from 'react';
+import ErrorState from '../components/ErrorState';
+import ListFooter from '../components/ListFooter';
+import Spinner from '../components/Spinner';
+import { BID_FLOW } from '../constants';
+import { useMeta } from '../context/meta';
+import { useToast } from '../context/toast';
+import { useApiData } from '../hooks/useApiData';
+import {
+  createBid,
+  deleteBid,
+  errorMessage,
+  getAllEvents,
+  getAllVendors,
+  getBids,
+  updateBid,
+} from '../services/api';
+import { formatINR } from '../utils/format';
+import { validateBid } from '../utils/validation';
 
-const BID_STATUSES = ['Pending', 'Accepted', 'Rejected', 'Negotiating'];
-const BID_STEPS = ['Pending', 'Negotiating', 'Accepted'];
+const empty = {
+  event_id: '',
+  vendor_id: '',
+  bid_amount: '',
+  description: '',
+  status: 'Pending',
+  notes: '',
+};
 
-const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
-
-const empty = { event_id: '', vendor_id: '', bid_amount: 0, description: '', status: 'Pending', notes: '' };
-
-function BidFlowIndicator({ status }) {
-  const rejected = status === 'Rejected';
+function BidFlow({ status }) {
+  if (status === 'Rejected') {
+    return (
+      <div className="bid-flow">
+        <span className="step rejected">Rejected</span>
+      </div>
+    );
+  }
   return (
     <div className="bid-flow">
-      {rejected ? (
-        <span className="step" style={{ background: '#fce4ec', color: '#c62828' }}>Rejected</span>
-      ) : (
-        BID_STEPS.map((step, i) => (
-          <span key={step}>
-            {i > 0 && <span className="arrow"> &rarr; </span>}
-            <span className={`step ${step === status ? 'active' : ''}`}>{step}</span>
-          </span>
-        ))
-      )}
+      {BID_FLOW.map((step, i) => (
+        <span key={step}>
+          {i > 0 && <span className="arrow"> → </span>}
+          <span className={`step ${step === status ? 'active' : ''}`}>{step}</span>
+        </span>
+      ))}
     </div>
   );
 }
 
 export default function Bids() {
-  const [items, setItems] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [vendors, setVendors] = useState([]);
-  const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState({ ...empty });
-  const [editId, setEditId] = useState(null);
+  const { bid_statuses: statuses } = useMeta();
+  const toast = useToast();
   const [filterStatus, setFilterStatus] = useState('');
   const [filterEvent, setFilterEvent] = useState('');
-  const [errors, setErrors] = useState({});
-  const [loading, setLoading] = useState(true);
-  const toast = useToast();
-
-  const load = () => {
-    setLoading(true);
+  const fetchBids = useCallback(() => {
     const params = {};
     if (filterStatus) params.status = filterStatus;
     if (filterEvent) params.event_id = filterEvent;
-    getBids(params).then(r => setItems(r.data)).catch(() => toast('Failed to load bids', 'error')).finally(() => setLoading(false));
+    return getBids(params);
+  }, [filterStatus, filterEvent]);
+  const { data, error, reload } = useApiData(fetchBids);
+  const { data: events = [] } = useApiData(getAllEvents);
+  const { data: vendors = [] } = useApiData(getAllVendors);
+  const [showModal, setShowModal] = useState(false);
+  const [form, setForm] = useState({ ...empty });
+  const [editId, setEditId] = useState(null);
+  const [errors, setErrors] = useState({});
+
+  const openNew = () => {
+    setForm({ ...empty });
+    setEditId(null);
+    setErrors({});
+    setShowModal(true);
   };
-
-  useEffect(() => {
-    load();
-    getEvents().then(r => setEvents(r.data)).catch(() => {});
-    getVendors().then(r => setVendors(r.data)).catch(() => {});
-  }, []);
-
-  useEffect(() => { load(); }, [filterStatus, filterEvent]);
-
-  const openNew = () => { setForm({ ...empty }); setEditId(null); setErrors({}); setShowModal(true); };
-  const openEdit = (item) => { setForm({ ...item }); setEditId(item.id); setErrors({}); setShowModal(true); };
-
-  const validate = () => {
-    const e = {};
-    if (!editId && !form.event_id) e.event_id = 'Select an event';
-    if (!editId && !form.vendor_id) e.vendor_id = 'Select a vendor';
-    if (Number(form.bid_amount) <= 0) e.bid_amount = 'Bid amount must be greater than 0';
-    setErrors(e);
-    return Object.keys(e).length === 0;
+  const openEdit = (item) => {
+    setForm({ ...item });
+    setEditId(item.id);
+    setErrors({});
+    setShowModal(true);
   };
 
   const save = async () => {
-    if (!validate()) return;
+    const found = validateBid(form, { isEdit: Boolean(editId) });
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    const changes = {
+      bid_amount: Number(form.bid_amount),
+      description: form.description,
+      status: form.status,
+      notes: form.notes,
+    };
     try {
-      const payload = { ...form, bid_amount: Number(form.bid_amount), event_id: Number(form.event_id), vendor_id: Number(form.vendor_id) };
       if (editId) {
-        const { event_id, vendor_id, ...updatePayload } = payload;
-        await updateBid(editId, updatePayload);
+        await updateBid(editId, changes);
       } else {
-        await createBid(payload);
+        await createBid({
+          ...changes,
+          event_id: Number(form.event_id),
+          vendor_id: Number(form.vendor_id),
+        });
       }
       setShowModal(false);
-      toast(editId ? 'Bid updated successfully' : 'Bid submitted successfully');
-      load();
-    } catch {
-      toast('Failed to save bid', 'error');
+      toast(editId ? 'Bid updated' : 'Bid submitted');
+      reload();
+    } catch (err) {
+      toast(errorMessage(err, 'Failed to save bid'), 'error');
     }
   };
 
   const remove = async (id) => {
-    if (!confirm('Delete this bid?')) return;
+    if (!confirm('Delete this bid? If it was accepted, its cost is removed too.')) return;
     try {
       await deleteBid(id);
       toast('Bid deleted');
-      load();
-    } catch {
-      toast('Failed to delete bid', 'error');
+      reload();
+    } catch (err) {
+      toast(errorMessage(err, 'Failed to delete bid'), 'error');
     }
   };
 
-  const quickStatus = async (id, status) => {
+  const changeStatus = async (id, status) => {
     try {
       await updateBid(id, { status });
-      toast(status === 'Accepted' ? 'Bid accepted! Cost entry created.' : `Bid ${status.toLowerCase()}.`);
-      load();
-    } catch {
-      toast('Failed to update bid status', 'error');
+      toast(
+        status === 'Accepted' ? 'Bid accepted: cost entry created' : `Bid ${status.toLowerCase()}`,
+      );
+      reload();
+    } catch (err) {
+      toast(errorMessage(err, 'Failed to update bid status'), 'error');
     }
   };
 
-  const set = (k, v) => { setForm(f => ({ ...f, [k]: v })); setErrors(e => ({ ...e, [k]: undefined })); };
+  const set = (key, value) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
 
-  const totalBidValue = items.reduce((s, b) => s + b.bid_amount, 0);
-  const acceptedValue = items.filter(b => b.status === 'Accepted').reduce((s, b) => s + b.bid_amount, 0);
+  if (error) return <ErrorState message="Could not load bids." onRetry={reload} />;
+  if (!data) return <Spinner />;
 
-  if (loading) return <div className="spinner" />;
+  const items = data.items;
+  const totalBidValue = items.reduce((sum, b) => sum + b.bid_amount, 0);
+  const acceptedValue = items
+    .filter((b) => b.status === 'Accepted')
+    .reduce((sum, b) => sum + b.bid_amount, 0);
+  const pendingCount = items.filter((b) => b.status === 'Pending').length;
 
   return (
     <div>
       <div className="page-header">
-        <h1>Biddings Management</h1>
-        <div style={{ display: 'flex', gap: 12 }}>
-          <select className="btn btn-secondary" value={filterEvent} onChange={e => setFilterEvent(e.target.value)}>
+        <h1>Bid Management</h1>
+        <div className="toolbar">
+          <select
+            className="btn btn-secondary"
+            aria-label="Filter by event"
+            value={filterEvent}
+            onChange={(e) => setFilterEvent(e.target.value)}
+          >
             <option value="">All Events</option>
-            {events.map(ev => <option key={ev.id} value={ev.id}>{ev.name}</option>)}
+            {events.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                {ev.name}
+              </option>
+            ))}
           </select>
-          <select className="btn btn-secondary" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+          <select
+            className="btn btn-secondary"
+            aria-label="Filter by status"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+          >
             <option value="">All Statuses</option>
-            {BID_STATUSES.map(s => <option key={s}>{s}</option>)}
+            {statuses.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
           </select>
-          <button className="btn btn-primary" onClick={openNew}>+ New Bid</button>
+          <button className="btn btn-primary" onClick={openNew}>
+            + New Bid
+          </button>
         </div>
       </div>
 
       {items.length > 0 && (
-        <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+        <div className="stats-grid stats-grid-3">
           <div className="stat-card">
             <div className="label">Total Bid Value</div>
-            <div className="value blue">{fmt(totalBidValue)}</div>
+            <div className="value blue">{formatINR(totalBidValue)}</div>
           </div>
           <div className="stat-card">
             <div className="label">Accepted Value</div>
-            <div className="value green">{fmt(acceptedValue)}</div>
+            <div className="value green">{formatINR(acceptedValue)}</div>
           </div>
           <div className="stat-card">
-            <div className="label">Bids Count</div>
-            <div className="value">{items.length} <span style={{ fontSize: 14, color: '#888' }}>({items.filter(b => b.status === 'Pending').length} pending)</span></div>
+            <div className="label">Bids</div>
+            <div className="value">
+              {items.length} <span className="muted">({pendingCount} pending)</span>
+            </div>
           </div>
         </div>
       )}
 
       <div className="table-container">
         {items.length === 0 ? (
-          <div className="empty-state"><p>No bids yet. Create your first bid!</p></div>
+          <div className="empty-state">
+            <p>No bids yet. Create your first bid!</p>
+          </div>
         ) : (
           <table>
             <thead>
               <tr>
-                <th>Event</th><th>Vendor</th><th>Amount</th><th>Description</th><th>Flow</th><th>Submitted</th><th>Actions</th>
+                <th>Event</th>
+                <th>Vendor</th>
+                <th>Amount</th>
+                <th>Description</th>
+                <th>Flow</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {items.map(b => (
+              {items.map((b) => (
                 <tr key={b.id}>
-                  <td><strong>{b.event_name}</strong></td>
+                  <td>
+                    <strong>{b.event_name}</strong>
+                  </td>
                   <td>{b.vendor_name}</td>
-                  <td>{fmt(b.bid_amount)}</td>
+                  <td>{formatINR(b.bid_amount)}</td>
                   <td className="desc-cell">{b.description || '-'}</td>
-                  <td><BidFlowIndicator status={b.status} /></td>
-                  <td>{b.submitted_at ? new Date(b.submitted_at).toLocaleDateString('en-IN') : '-'}</td>
+                  <td>
+                    <BidFlow status={b.status} />
+                  </td>
                   <td className="actions">
-                    {b.status === 'Pending' && (
-                      <>
-                        <button className="btn btn-sm btn-success" onClick={() => quickStatus(b.id, 'Accepted')}>Accept</button>
-                        <button className="btn btn-sm btn-danger" onClick={() => quickStatus(b.id, 'Rejected')}>Reject</button>
-                      </>
+                    {(b.status === 'Pending' || b.status === 'Negotiating') && (
+                      <button
+                        className="btn btn-sm btn-success"
+                        onClick={() => changeStatus(b.id, 'Accepted')}
+                      >
+                        Accept
+                      </button>
                     )}
-                    {b.status === 'Negotiating' && (
-                      <button className="btn btn-sm btn-success" onClick={() => quickStatus(b.id, 'Accepted')}>Accept</button>
+                    {(b.status === 'Pending' || b.status === 'Negotiating') && (
+                      <button
+                        className="btn btn-sm btn-danger"
+                        onClick={() => changeStatus(b.id, 'Rejected')}
+                      >
+                        Reject
+                      </button>
                     )}
-                    <button className="btn btn-sm btn-secondary" onClick={() => openEdit(b)}>Edit</button>
-                    <button className="btn btn-sm btn-danger" onClick={() => remove(b.id)}>Del</button>
+                    <button className="btn btn-sm btn-secondary" onClick={() => openEdit(b)}>
+                      Edit
+                    </button>
+                    <button className="btn btn-sm btn-danger" onClick={() => remove(b.id)}>
+                      Del
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -186,26 +258,51 @@ export default function Bids() {
           </table>
         )}
       </div>
+      <ListFooter shown={items.length} total={data.total} />
 
       {showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h2>{editId ? 'Edit Bid' : 'New Bid'}</h2>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bid-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="bid-modal-title">{editId ? 'Edit Bid' : 'New Bid'}</h2>
             {!editId && (
               <div className="form-row">
                 <div className="form-group">
-                  <label>Event *</label>
-                  <select className={errors.event_id ? 'invalid' : ''} value={form.event_id} onChange={e => set('event_id', e.target.value)}>
+                  <label htmlFor="bid-event">Event *</label>
+                  <select
+                    id="bid-event"
+                    className={errors.event_id ? 'invalid' : ''}
+                    value={form.event_id}
+                    onChange={(e) => set('event_id', e.target.value)}
+                  >
                     <option value="">Select Event</option>
-                    {events.map(ev => <option key={ev.id} value={ev.id}>{ev.name}</option>)}
+                    {events.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.name}
+                      </option>
+                    ))}
                   </select>
                   {errors.event_id && <div className="form-error">{errors.event_id}</div>}
                 </div>
                 <div className="form-group">
-                  <label>Vendor *</label>
-                  <select className={errors.vendor_id ? 'invalid' : ''} value={form.vendor_id} onChange={e => set('vendor_id', e.target.value)}>
+                  <label htmlFor="bid-vendor">Vendor *</label>
+                  <select
+                    id="bid-vendor"
+                    className={errors.vendor_id ? 'invalid' : ''}
+                    value={form.vendor_id}
+                    onChange={(e) => set('vendor_id', e.target.value)}
+                  >
                     <option value="">Select Vendor</option>
-                    {vendors.map(v => <option key={v.id} value={v.id}>{v.name} ({v.category})</option>)}
+                    {vendors.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} ({v.category})
+                      </option>
+                    ))}
                   </select>
                   {errors.vendor_id && <div className="form-error">{errors.vendor_id}</div>}
                 </div>
@@ -213,28 +310,57 @@ export default function Bids() {
             )}
             <div className="form-row">
               <div className="form-group">
-                <label>Bid Amount (INR) *</label>
-                <input className={errors.bid_amount ? 'invalid' : ''} type="number" min="0" value={form.bid_amount} onChange={e => set('bid_amount', e.target.value)} />
+                <label htmlFor="bid-amount">Bid Amount (INR) *</label>
+                <input
+                  id="bid-amount"
+                  className={errors.bid_amount ? 'invalid' : ''}
+                  type="number"
+                  min="0"
+                  value={form.bid_amount}
+                  onChange={(e) => set('bid_amount', e.target.value)}
+                />
                 {errors.bid_amount && <div className="form-error">{errors.bid_amount}</div>}
               </div>
               <div className="form-group">
-                <label>Status</label>
-                <select value={form.status} onChange={e => set('status', e.target.value)}>
-                  {BID_STATUSES.map(s => <option key={s}>{s}</option>)}
+                <label htmlFor="bid-status">Status</label>
+                <select
+                  id="bid-status"
+                  value={form.status}
+                  onChange={(e) => set('status', e.target.value)}
+                >
+                  {statuses.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
                 </select>
               </div>
             </div>
             <div className="form-group">
-              <label>Description</label>
-              <textarea rows="2" value={form.description || ''} onChange={e => set('description', e.target.value)} placeholder="What does this bid cover?" />
+              <label htmlFor="bid-description">Description</label>
+              <textarea
+                id="bid-description"
+                rows="2"
+                value={form.description || ''}
+                onChange={(e) => set('description', e.target.value)}
+                placeholder="What does this bid cover?"
+              />
             </div>
             <div className="form-group">
-              <label>Notes</label>
-              <textarea rows="2" value={form.notes || ''} onChange={e => set('notes', e.target.value)} placeholder="Internal notes..." />
+              <label htmlFor="bid-notes">Notes</label>
+              <textarea
+                id="bid-notes"
+                rows="2"
+                value={form.notes || ''}
+                onChange={(e) => set('notes', e.target.value)}
+                placeholder="Internal notes..."
+              />
             </div>
             <div className="form-actions">
-              <button className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-              <button className="btn btn-primary" onClick={save}>Save Bid</button>
+              <button className="btn btn-secondary" onClick={() => setShowModal(false)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={save}>
+                Save Bid
+              </button>
             </div>
           </div>
         </div>

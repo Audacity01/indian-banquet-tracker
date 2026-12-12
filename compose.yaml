@@ -1,0 +1,112 @@
+# Local demo stack. No authentication: keep it on localhost (every port binds to 127.0.0.1).
+#
+#   cp .env.example .env            # then set MSSQL_SA_PASSWORD
+#   docker compose up --build       # SQL Server 2022 -> migrate + seed -> API -> web on :3000
+#
+#   docker compose --profile lite up --build web-lite   # SQLite instead, no SQL Server (:3001)
+name: banquet-tracker
+
+x-api-build: &api-build
+  context: ./backend
+x-web-build: &web-build
+  context: ./frontend
+
+x-sqlserver-env: &sqlserver-env
+  DB_SERVER: db
+  DB_NAME: IndianBanquetTracker
+  DB_USERNAME: sa
+  DB_PASSWORD: ${MSSQL_SA_PASSWORD:-}
+  # The container's certificate is self-signed; trust it only for this local stack.
+  DB_TRUST_SERVER_CERTIFICATE: "true"
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    # Not a ${VAR:?} check: Compose would then refuse to start the lite profile without it.
+    command:
+      - sh
+      - -c
+      - >-
+        [ -n "$$MSSQL_SA_PASSWORD" ] || { echo 'Set MSSQL_SA_PASSWORD in .env (see .env.example)' >&2; exit 1; };
+        exec /opt/mssql/bin/sqlservr
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-}
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" -b -o /dev/null
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+
+  # One-shot: create the database if needed, apply the Alembic migrations, seed the demo data.
+  migrate:
+    build: *api-build
+    command: ["python", "-m", "app.bootstrap", "--create-database", "--seed"]
+    environment:
+      <<: *sqlserver-env
+      LOG_FORMAT: text
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: *api-build
+    environment:
+      <<: *sqlserver-env
+      APPLICATIONINSIGHTS_CONNECTION_STRING: ${APPLICATIONINSIGHTS_CONNECTION_STRING:-}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    build: *web-build
+    environment:
+      API_UPSTREAM: http://api:8000
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # --- "lite" profile: the same images on SQLite, for ARM or low-memory machines -----------------
+  api-lite:
+    profiles: [lite]
+    build: *api-build
+    command:
+      - sh
+      - -c
+      - >-
+        python -m app.bootstrap --seed &&
+        exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --no-access-log
+    environment:
+      DATABASE_URL: sqlite:////data/banquet.db
+    volumes:
+      - lite-data:/data
+    ports:
+      - "127.0.0.1:8001:8000"
+
+  web-lite:
+    profiles: [lite]
+    build: *web-build
+    environment:
+      API_UPSTREAM: http://api-lite:8000
+    ports:
+      - "127.0.0.1:3001:8080"
+    depends_on:
+      api-lite:
+        condition: service_healthy
+
+volumes:
+  mssql-data:
+  lite-data:

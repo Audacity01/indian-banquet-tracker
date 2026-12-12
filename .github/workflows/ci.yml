@@ -1,0 +1,161 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  repository:
+    name: Repository hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: No build output or dependencies are tracked
+        run: |
+          if git ls-files | grep -E '(^|/)(bin|obj|target|dist|node_modules)/'; then
+            echo "::error::Build output or dependencies are committed (listed above)."
+            exit 1
+          fi
+
+  backend:
+    name: Backend (ruff, mypy, pytest, pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: backend/.python-version
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.14"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install (locked)
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check --output-format=github .
+
+      - name: Format
+        run: uv run ruff format --check .
+
+      - name: Type-check
+        run: uv run mypy
+
+      - name: Test with coverage
+        run: uv run pytest --cov --cov-report=term-missing
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          {
+            echo "## Backend coverage"
+            uv run coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: At least 80% coverage on the business logic (app/services)
+        run: uv run coverage report --include='app/services/*' --fail-under=80
+
+      - name: Vulnerability audit (runtime dependencies)
+        run: |
+          uv export --locked --no-dev --no-emit-project --format requirements-txt > "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit==2.10.1 --requirement "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --strict
+
+  frontend:
+    name: Frontend (eslint, prettier, vitest, build, npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install (locked)
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Test with coverage
+        run: npm run coverage
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          node --input-type=module -e "
+          import { readFileSync } from 'node:fs';
+          const { total } = JSON.parse(readFileSync('coverage/coverage-summary.json', 'utf8'));
+          const rows = ['lines', 'statements', 'functions', 'branches']
+            .map((k) => '| ' + k + ' | ' + total[k].pct + '% |');
+          console.log(['## Frontend coverage', '', '| Metric | Covered |', '| --- | --- |', ...rows].join('\n'));
+          " >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build
+        run: npm run build
+
+      - name: Vulnerability audit (runtime dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+  docker:
+    name: Docker (compose build, health, smoke test)
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Throwaway SQL Server password
+        run: |
+          password="Ci-$(openssl rand -hex 16)-9a"
+          echo "::add-mask::$password"
+          echo "MSSQL_SA_PASSWORD=$password" > .env
+
+      - name: Build images
+        run: docker compose --profile lite build
+
+      - name: Start SQL Server, migrate, seed, API and web
+        run: docker compose up --detach --wait --wait-timeout 300
+
+      - name: Smoke test on SQL Server 2022
+        run: python3 backend/scripts/smoke_test.py http://127.0.0.1:3000
+
+      - name: Start the lite profile (SQLite)
+        run: docker compose --profile lite up --detach --wait --wait-timeout 120 web-lite
+
+      - name: Smoke test on SQLite
+        run: python3 backend/scripts/smoke_test.py http://127.0.0.1:3001
+
+      - name: Container logs
+        if: failure()
+        run: docker compose --profile lite logs --no-color
+
+      - name: Stop
+        if: always()
+        run: docker compose --profile lite down --volumes

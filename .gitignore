@@ -1,20 +1,39 @@
-# Backend
-backend/venv/
-backend/__pycache__/
-backend/routes/__pycache__/
-backend/.env
-*.pyc
+# Environment and secrets (see .env.example and backend/.env.example)
+.env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
+*.py[cod]
+.venv/
+venv/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.egg-info/
+*.db
+*.db-journal
 
-# Frontend
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
+# Node
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+*.log
 
-# IDE
+# Build output that must never be committed
+bin/
+obj/
+target/
+
+# IDE and OS
 .vscode/
 .idea/
-
-# OS
 .DS_Store
 Thumbs.db

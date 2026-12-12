@@ -5,7 +5,11 @@
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
   background: #f0f2f5;
   color: #1a1a2e;
   min-height: 100vh;
@@ -29,7 +33,7 @@ body {
 
 .sidebar-header {
   padding: 24px 20px;
-  border-bottom: 1px solid rgba(255,255,255,0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .sidebar-header h2 {
@@ -40,7 +44,7 @@ body {
 
 .sidebar-header p {
   font-size: 11px;
-  color: rgba(255,255,255,0.5);
+  color: rgba(255, 255, 255, 0.5);
   margin-top: 4px;
 }
 
@@ -53,7 +57,7 @@ body {
   align-items: center;
   gap: 12px;
   padding: 12px 20px;
-  color: rgba(255,255,255,0.7);
+  color: rgba(255, 255, 255, 0.7);
   text-decoration: none;
   font-size: 14px;
   font-weight: 500;
@@ -107,7 +111,7 @@ body {
   background: white;
   border-radius: 12px;
   padding: 24px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 .stat-card .label {
@@ -125,17 +129,25 @@ body {
   margin-top: 8px;
 }
 
-.stat-card .value.green { color: #0a8754; }
-.stat-card .value.red { color: #e94560; }
-.stat-card .value.blue { color: #0f3460; }
-.stat-card .value.orange { color: #e97d00; }
+.stat-card .value.green {
+  color: #0a8754;
+}
+.stat-card .value.red {
+  color: #e94560;
+}
+.stat-card .value.blue {
+  color: #0f3460;
+}
+.stat-card .value.orange {
+  color: #e97d00;
+}
 
 /* Table */
 .table-container {
   background: white;
   border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  overflow-x: auto;
 }
 
 .table-container table {
@@ -178,15 +190,42 @@ body {
   font-weight: 600;
 }
 
-.badge.planning { background: #e3f2fd; color: #1565c0; }
-.badge.confirmed { background: #e8f5e9; color: #2e7d32; }
-.badge.in-progress { background: #fff3e0; color: #e65100; }
-.badge.completed { background: #e0f2f1; color: #00695c; }
-.badge.cancelled { background: #fce4ec; color: #c62828; }
-.badge.pending { background: #fff8e1; color: #f57f17; }
-.badge.accepted { background: #e8f5e9; color: #2e7d32; }
-.badge.rejected { background: #fce4ec; color: #c62828; }
-.badge.negotiating { background: #e3f2fd; color: #1565c0; }
+.badge.planning {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+.badge.confirmed {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+.badge.in-progress {
+  background: #fff3e0;
+  color: #e65100;
+}
+.badge.completed {
+  background: #e0f2f1;
+  color: #00695c;
+}
+.badge.cancelled {
+  background: #fce4ec;
+  color: #c62828;
+}
+.badge.pending {
+  background: #fff8e1;
+  color: #f57f17;
+}
+.badge.accepted {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+.badge.rejected {
+  background: #fce4ec;
+  color: #c62828;
+}
+.badge.negotiating {
+  background: #e3f2fd;
+  color: #1565c0;
+}
 
 /* Buttons */
 .btn {
@@ -239,16 +278,20 @@ body {
   color: #2e7d32;
 }
 
-.actions {
-  display: flex;
-  gap: 8px;
+/* A flex container would stop the cell from behaving like a table cell. */
+td.actions {
+  white-space: nowrap;
+}
+
+td.actions > * + * {
+  margin-left: 6px;
 }
 
 /* Modal */
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.5);
+  background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -327,7 +370,7 @@ body {
   background: white;
   border-radius: 12px;
   padding: 24px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 .chart-card h3 {
@@ -372,7 +415,7 @@ body {
   border-radius: 10px;
   font-size: 14px;
   font-weight: 500;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
   animation: toast-in 0.3s ease-out;
   min-width: 280px;
 }
@@ -398,8 +441,14 @@ body {
 }
 
 @keyframes toast-in {
-  from { transform: translateX(100%); opacity: 0; }
-  to { transform: translateX(0); opacity: 1; }
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 
 /* Loading spinner */
@@ -421,7 +470,9 @@ body {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Search bar */
@@ -466,10 +517,18 @@ body {
   margin-bottom: 12px;
 }
 
-.stat-card .stat-icon.blue { background: #e3f2fd; }
-.stat-card .stat-icon.green { background: #e8f5e9; }
-.stat-card .stat-icon.orange { background: #fff3e0; }
-.stat-card .stat-icon.red { background: #fce4ec; }
+.stat-card .stat-icon.blue {
+  background: #e3f2fd;
+}
+.stat-card .stat-icon.green {
+  background: #e8f5e9;
+}
+.stat-card .stat-icon.orange {
+  background: #fff3e0;
+}
+.stat-card .stat-icon.red {
+  background: #fce4ec;
+}
 
 /* Recent activity list */
 .activity-list {
@@ -520,17 +579,136 @@ body {
   color: white;
 }
 
+.bid-flow > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .bid-flow .arrow {
   color: #ccc;
 }
 
 /* Table description column */
 .desc-cell {
-  max-width: 200px;
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: #666;
+}
+
+/* Page toolbar (search, filters, primary action) */
+.toolbar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stats-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.stats-grid-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.muted {
+  font-size: 14px;
+  color: #888;
+}
+
+.stat-note {
+  font-size: 12px;
+  color: #888;
+  margin-top: 4px;
+}
+
+.chart-wide {
+  grid-column: 1 / -1;
+}
+
+.section {
+  margin-top: 32px;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.section-header h2 {
+  font-size: 20px;
+}
+
+/* Error and paging notes */
+.error-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: #c62828;
+}
+
+.error-state p {
+  margin-bottom: 16px;
+}
+
+.list-footer {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #888;
+}
+
+.rating {
+  color: #e97d00;
+  white-space: nowrap;
+}
+
+.bid-flow .step.rejected {
+  background: #fce4ec;
+  color: #c62828;
+}
+
+.hint {
+  font-size: 12px;
+  color: #888;
+  white-space: nowrap;
+}
+
+.stat-card .value .red {
+  color: #c62828;
+}
+
+.stat-card .value .green {
+  color: #0a8754;
+}
+
+/* Acceptance-rate bar */
+.rate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rate-track {
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  background: #eee;
+  border-radius: 4px;
+}
+
+.rate-bar {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s;
+}
+
+.rate-value {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 40px;
 }
 
 /* Responsive */
