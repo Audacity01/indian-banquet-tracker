@@ -1,18 +1,19 @@
-import { useState, useEffect } from 'react';
-import { getVendors, createVendor, updateVendor, deleteVendor } from '../services/api';
-import { useToast } from '../components/Toast';
-
-const CATEGORIES = [
-  'Catering',
-  'Decoration',
-  'Venue',
-  'Entertainment',
-  'Photography',
-  'Transportation',
-  'Florist',
-  'Lighting',
-  'Other',
-];
+import { useCallback, useState } from 'react';
+import ErrorState from '../components/ErrorState';
+import ListFooter from '../components/ListFooter';
+import Spinner from '../components/Spinner';
+import { useMeta } from '../context/meta';
+import { useToast } from '../context/toast';
+import { useApiData } from '../hooks/useApiData';
+import {
+  createVendor,
+  deleteVendor,
+  errorMessage,
+  getVendors,
+  updateVendor,
+} from '../services/api';
+import { matches } from '../utils/format';
+import { validateVendor } from '../utils/validation';
 
 const empty = {
   name: '',
@@ -25,28 +26,26 @@ const empty = {
   rating: 0,
 };
 
+const stars = (rating) => {
+  const full = Math.floor(rating);
+  const half = rating % 1 >= 0.5 ? 1 : 0;
+  return '★'.repeat(full) + (half ? '½' : '') + '☆'.repeat(5 - full - half);
+};
+
 export default function Vendors() {
-  const [items, setItems] = useState([]);
+  const { categories } = useMeta();
+  const toast = useToast();
+  const [filterCat, setFilterCat] = useState('');
+  const fetchVendors = useCallback(
+    () => getVendors(filterCat ? { category: filterCat } : {}),
+    [filterCat],
+  );
+  const { data, error, reload } = useApiData(fetchVendors);
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ ...empty });
   const [editId, setEditId] = useState(null);
-  const [filterCat, setFilterCat] = useState('');
   const [search, setSearch] = useState('');
   const [errors, setErrors] = useState({});
-  const [loading, setLoading] = useState(true);
-  const toast = useToast();
-
-  const load = () => {
-    setLoading(true);
-    const params = filterCat ? { category: filterCat } : {};
-    getVendors(params)
-      .then((r) => setItems(r.data))
-      .catch(() => toast('Failed to load vendors', 'error'))
-      .finally(() => setLoading(false));
-  };
-  useEffect(() => {
-    load();
-  }, [filterCat]);
 
   const openNew = () => {
     setForm({ ...empty });
@@ -61,80 +60,73 @@ export default function Vendors() {
     setShowModal(true);
   };
 
-  const validate = () => {
-    const e = {};
-    if (!form.name.trim()) e.name = 'Vendor name is required';
-    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email))
-      e.email = 'Invalid email format';
-    if (form.phone && !/^[\d\s+\-()]{7,20}$/.test(form.phone)) e.phone = 'Invalid phone number';
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
   const save = async () => {
-    if (!validate()) return;
+    const found = validateVendor(form);
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    const payload = {
+      name: form.name,
+      category: form.category,
+      contact_person: form.contact_person,
+      phone: form.phone,
+      email: form.email,
+      address: form.address,
+      city: form.city,
+      rating: Number(form.rating),
+    };
     try {
-      const payload = { ...form, rating: Number(form.rating) };
       if (editId) await updateVendor(editId, payload);
       else await createVendor(payload);
       setShowModal(false);
-      toast(editId ? 'Vendor updated successfully' : 'Vendor created successfully');
-      load();
-    } catch {
-      toast('Failed to save vendor', 'error');
+      toast(editId ? 'Vendor updated' : 'Vendor created');
+      reload();
+    } catch (err) {
+      toast(errorMessage(err, 'Failed to save vendor'), 'error');
     }
   };
 
   const remove = async (id) => {
-    if (!confirm('Delete this vendor? Associated bids and costs will also be removed.')) return;
+    if (!confirm('Delete this vendor? Their bids and costs will also be removed.')) return;
     try {
       await deleteVendor(id);
       toast('Vendor deleted');
-      load();
-    } catch {
-      toast('Failed to delete vendor', 'error');
+      reload();
+    } catch (err) {
+      toast(errorMessage(err, 'Failed to delete vendor'), 'error');
     }
   };
 
-  const set = (k, v) => {
-    setForm((f) => ({ ...f, [k]: v }));
-    setErrors((e) => ({ ...e, [k]: undefined }));
+  const set = (key, value) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const renderStars = (rating) => {
-    const full = Math.floor(rating);
-    const half = rating % 1 >= 0.5 ? 1 : 0;
-    return '\u2605'.repeat(full) + (half ? '\u00BD' : '') + '\u2606'.repeat(5 - full - half);
-  };
+  if (error && !data) return <ErrorState message="Could not load vendors." onRetry={reload} />;
+  if (!data) return <Spinner />;
 
-  const filtered = items.filter(
-    (v) =>
-      v.name.toLowerCase().includes(search.toLowerCase()) ||
-      (v.contact_person || '').toLowerCase().includes(search.toLowerCase()) ||
-      (v.city || '').toLowerCase().includes(search.toLowerCase()) ||
-      (v.email || '').toLowerCase().includes(search.toLowerCase()),
-  );
-
-  if (loading) return <div className="spinner" />;
+  const items = data.items;
+  const filtered = items.filter((v) => matches(search, v.name, v.contact_person, v.city, v.email));
 
   return (
     <div>
       <div className="page-header">
         <h1>Vendor Management</h1>
-        <div style={{ display: 'flex', gap: 12 }}>
+        <div className="toolbar">
           <input
             className="search-input"
             placeholder="Search vendors..."
+            aria-label="Search vendors"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
           <select
             className="btn btn-secondary"
+            aria-label="Filter by category"
             value={filterCat}
             onChange={(e) => setFilterCat(e.target.value)}
           >
             <option value="">All Categories</option>
-            {CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
@@ -180,8 +172,8 @@ export default function Vendors() {
                   <td>{v.phone || '-'}</td>
                   <td className="desc-cell">{v.email || '-'}</td>
                   <td>{v.city || '-'}</td>
-                  <td style={{ color: '#e97d00', whiteSpace: 'nowrap' }}>
-                    {renderStars(v.rating)}
+                  <td className="rating" title={`${v.rating} of 5`}>
+                    {stars(v.rating)}
                   </td>
                   <td className="actions">
                     <button className="btn btn-sm btn-secondary" onClick={() => openEdit(v)}>
@@ -197,14 +189,22 @@ export default function Vendors() {
           </table>
         )}
       </div>
+      <ListFooter shown={items.length} total={data.total} />
 
       {showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{editId ? 'Edit Vendor' : 'New Vendor'}</h2>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="vendor-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="vendor-modal-title">{editId ? 'Edit Vendor' : 'New Vendor'}</h2>
             <div className="form-group">
-              <label>Vendor Name *</label>
+              <label htmlFor="vendor-name">Vendor Name *</label>
               <input
+                id="vendor-name"
                 className={errors.name ? 'invalid' : ''}
                 value={form.name}
                 onChange={(e) => set('name', e.target.value)}
@@ -214,16 +214,22 @@ export default function Vendors() {
             </div>
             <div className="form-row">
               <div className="form-group">
-                <label>Category</label>
-                <select value={form.category} onChange={(e) => set('category', e.target.value)}>
-                  {CATEGORIES.map((c) => (
+                <label htmlFor="vendor-category">Category</label>
+                <select
+                  id="vendor-category"
+                  value={form.category}
+                  onChange={(e) => set('category', e.target.value)}
+                >
+                  {categories.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </select>
               </div>
               <div className="form-group">
-                <label>Rating (0-5)</label>
+                <label htmlFor="vendor-rating">Rating (0-5)</label>
                 <input
+                  id="vendor-rating"
+                  className={errors.rating ? 'invalid' : ''}
                   type="number"
                   min="0"
                   max="5"
@@ -231,19 +237,22 @@ export default function Vendors() {
                   value={form.rating}
                   onChange={(e) => set('rating', e.target.value)}
                 />
+                {errors.rating && <div className="form-error">{errors.rating}</div>}
               </div>
             </div>
             <div className="form-row">
               <div className="form-group">
-                <label>Contact Person</label>
+                <label htmlFor="vendor-contact">Contact Person</label>
                 <input
+                  id="vendor-contact"
                   value={form.contact_person || ''}
                   onChange={(e) => set('contact_person', e.target.value)}
                 />
               </div>
               <div className="form-group">
-                <label>Phone</label>
+                <label htmlFor="vendor-phone">Phone</label>
                 <input
+                  id="vendor-phone"
                   className={errors.phone ? 'invalid' : ''}
                   value={form.phone || ''}
                   onChange={(e) => set('phone', e.target.value)}
@@ -253,8 +262,9 @@ export default function Vendors() {
               </div>
             </div>
             <div className="form-group">
-              <label>Email</label>
+              <label htmlFor="vendor-email">Email</label>
               <input
+                id="vendor-email"
                 className={errors.email ? 'invalid' : ''}
                 type="email"
                 value={form.email || ''}
@@ -264,12 +274,17 @@ export default function Vendors() {
             </div>
             <div className="form-row">
               <div className="form-group">
-                <label>City</label>
-                <input value={form.city || ''} onChange={(e) => set('city', e.target.value)} />
+                <label htmlFor="vendor-city">City</label>
+                <input
+                  id="vendor-city"
+                  value={form.city || ''}
+                  onChange={(e) => set('city', e.target.value)}
+                />
               </div>
               <div className="form-group">
-                <label>Address</label>
+                <label htmlFor="vendor-address">Address</label>
                 <input
+                  id="vendor-address"
                   value={form.address || ''}
                   onChange={(e) => set('address', e.target.value)}
                 />

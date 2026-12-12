@@ -1,12 +1,18 @@
-import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+
+// The dev server proxies the API, so the browser only ever talks to one origin. Point it at
+// another backend with API_PROXY_TARGET (for example http://localhost:8001 for the Docker
+// "lite" profile).
+const apiTarget = process.env.API_PROXY_TARGET || 'http://localhost:8000';
 
 export default defineConfig({
   plugins: [react()],
   server: {
     port: 3000,
     proxy: {
-      '/api': 'http://localhost:8000',
+      '/api': apiTarget,
+      '/health': apiTarget,
     },
   },
 });

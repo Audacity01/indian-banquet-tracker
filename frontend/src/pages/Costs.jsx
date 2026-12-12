@@ -1,81 +1,53 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState } from 'react';
+import ErrorState from '../components/ErrorState';
+import ListFooter from '../components/ListFooter';
+import Spinner from '../components/Spinner';
+import { useMeta } from '../context/meta';
+import { useToast } from '../context/toast';
+import { useApiData } from '../hooks/useApiData';
 import {
-  getCosts,
   createCost,
-  updateCost,
   deleteCost,
-  getEvents,
-  getVendors,
+  errorMessage,
+  getAllEvents,
+  getAllVendors,
+  getCosts,
+  updateCost,
 } from '../services/api';
-import { useToast } from '../components/Toast';
-
-const CATEGORIES = [
-  'Catering',
-  'Decoration',
-  'Venue',
-  'Entertainment',
-  'Photography',
-  'Transportation',
-  'Florist',
-  'Lighting',
-  'Other',
-];
-
-const fmt = (n) =>
-  new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(n);
+import { formatINR, toDateTimeInput } from '../utils/format';
+import { validateCost } from '../utils/validation';
 
 const empty = {
   event_id: '',
   vendor_id: '',
   category: 'Catering',
   description: '',
-  estimated_amount: 0,
-  actual_amount: 0,
+  estimated_amount: '',
+  actual_amount: '',
   is_paid: false,
   payment_date: '',
 };
 
+const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
+
 export default function Costs() {
-  const [items, setItems] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [vendors, setVendors] = useState([]);
+  const { categories } = useMeta();
+  const toast = useToast();
+  const [filterEvent, setFilterEvent] = useState('');
+  const [filterPaid, setFilterPaid] = useState('');
+  const fetchCosts = useCallback(() => {
+    const params = {};
+    if (filterEvent) params.event_id = filterEvent;
+    if (filterPaid) params.is_paid = filterPaid;
+    return getCosts(params);
+  }, [filterEvent, filterPaid]);
+  const { data, error, reload } = useApiData(fetchCosts);
+  const { data: events = [] } = useApiData(getAllEvents);
+  const { data: vendors = [] } = useApiData(getAllVendors);
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ ...empty });
   const [editId, setEditId] = useState(null);
-  const [filterEvent, setFilterEvent] = useState('');
-  const [filterPaid, setFilterPaid] = useState('');
   const [errors, setErrors] = useState({});
-  const [loading, setLoading] = useState(true);
-  const toast = useToast();
-
-  const load = () => {
-    setLoading(true);
-    const params = {};
-    if (filterEvent) params.event_id = filterEvent;
-    if (filterPaid !== '') params.is_paid = filterPaid;
-    getCosts(params)
-      .then((r) => setItems(r.data))
-      .catch(() => toast('Failed to load costs', 'error'))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    load();
-    getEvents()
-      .then((r) => setEvents(r.data))
-      .catch(() => {});
-    getVendors()
-      .then((r) => setVendors(r.data))
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [filterEvent, filterPaid]);
 
   const openNew = () => {
     setForm({ ...empty });
@@ -84,45 +56,37 @@ export default function Costs() {
     setShowModal(true);
   };
   const openEdit = (item) => {
-    setForm({ ...item, payment_date: item.payment_date?.slice(0, 16) || '' });
+    setForm({
+      ...item,
+      vendor_id: item.vendor_id ?? '',
+      payment_date: toDateTimeInput(item.payment_date),
+    });
     setEditId(item.id);
     setErrors({});
     setShowModal(true);
   };
 
-  const validate = () => {
-    const e = {};
-    if (!editId && !form.event_id) e.event_id = 'Select an event';
-    if (!form.category) e.category = 'Category is required';
-    if (Number(form.estimated_amount) < 0) e.estimated_amount = 'Cannot be negative';
-    if (Number(form.actual_amount) < 0) e.actual_amount = 'Cannot be negative';
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
   const save = async () => {
-    if (!validate()) return;
+    const found = validateCost(form, { isEdit: Boolean(editId) });
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    const changes = {
+      vendor_id: form.vendor_id ? Number(form.vendor_id) : null,
+      category: form.category,
+      description: form.description,
+      estimated_amount: Number(form.estimated_amount || 0),
+      actual_amount: Number(form.actual_amount || 0),
+      is_paid: form.is_paid,
+      payment_date: form.payment_date || null,
+    };
     try {
-      const payload = {
-        ...form,
-        event_id: Number(form.event_id),
-        vendor_id: form.vendor_id ? Number(form.vendor_id) : null,
-        estimated_amount: Number(form.estimated_amount),
-        actual_amount: Number(form.actual_amount),
-        is_paid: form.is_paid === true || form.is_paid === 'true',
-        payment_date: form.payment_date || null,
-      };
-      if (editId) {
-        const { event_id, ...updatePayload } = payload;
-        await updateCost(editId, updatePayload);
-      } else {
-        await createCost(payload);
-      }
+      if (editId) await updateCost(editId, changes);
+      else await createCost({ ...changes, event_id: Number(form.event_id) });
       setShowModal(false);
-      toast(editId ? 'Cost updated successfully' : 'Cost added successfully');
-      load();
-    } catch {
-      toast('Failed to save cost', 'error');
+      toast(editId ? 'Cost updated' : 'Cost added');
+      reload();
+    } catch (err) {
+      toast(errorMessage(err, 'Failed to save cost'), 'error');
     }
   };
 
@@ -131,9 +95,9 @@ export default function Costs() {
     try {
       await deleteCost(id);
       toast('Cost deleted');
-      load();
-    } catch {
-      toast('Failed to delete cost', 'error');
+      reload();
+    } catch (err) {
+      toast(errorMessage(err, 'Failed to delete cost'), 'error');
     }
   };
 
@@ -141,32 +105,41 @@ export default function Costs() {
     try {
       await updateCost(cost.id, { is_paid: true });
       toast('Marked as paid');
-      load();
-    } catch {
-      toast('Failed to update payment', 'error');
+      reload();
+    } catch (err) {
+      toast(errorMessage(err, 'Failed to update payment'), 'error');
     }
   };
 
-  const set = (k, v) => {
-    setForm((f) => ({ ...f, [k]: v }));
-    setErrors((e) => ({ ...e, [k]: undefined }));
+  const set = (key, value) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const totalEstimated = items.reduce((s, c) => s + c.estimated_amount, 0);
-  const totalActual = items.reduce((s, c) => s + c.actual_amount, 0);
-  const totalPaid = items.filter((c) => c.is_paid).reduce((s, c) => s + c.actual_amount, 0);
-  const totalUnpaid = items.filter((c) => !c.is_paid).reduce((s, c) => s + c.actual_amount, 0);
-  const variance = totalActual - totalEstimated;
+  if (error && !data) return <ErrorState message="Could not load costs." onRetry={reload} />;
+  if (!data) return <Spinner />;
 
-  if (loading) return <div className="spinner" />;
+  const items = data.items;
+  const totalEstimated = sum(items, 'estimated_amount');
+  const totalActual = sum(items, 'actual_amount');
+  const totalPaid = sum(
+    items.filter((c) => c.is_paid),
+    'actual_amount',
+  );
+  const totalUnpaid = sum(
+    items.filter((c) => !c.is_paid),
+    'actual_amount',
+  );
+  const variance = totalActual - totalEstimated;
 
   return (
     <div>
       <div className="page-header">
         <h1>Cost Management</h1>
-        <div style={{ display: 'flex', gap: 12 }}>
+        <div className="toolbar">
           <select
             className="btn btn-secondary"
+            aria-label="Filter by event"
             value={filterEvent}
             onChange={(e) => setFilterEvent(e.target.value)}
           >
@@ -179,6 +152,7 @@ export default function Costs() {
           </select>
           <select
             className="btn btn-secondary"
+            aria-label="Filter by payment"
             value={filterPaid}
             onChange={(e) => setFilterPaid(e.target.value)}
           >
@@ -193,29 +167,27 @@ export default function Costs() {
       </div>
 
       {items.length > 0 && (
-        <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+        <div className="stats-grid stats-grid-4">
           <div className="stat-card">
             <div className="label">Total Estimated</div>
-            <div className="value blue">{fmt(totalEstimated)}</div>
+            <div className="value blue">{formatINR(totalEstimated)}</div>
           </div>
           <div className="stat-card">
             <div className="label">Total Actual</div>
-            <div className="value">{fmt(totalActual)}</div>
+            <div className="value">{formatINR(totalActual)}</div>
           </div>
           <div className="stat-card">
             <div className="label">Variance</div>
             <div className={`value ${variance > 0 ? 'red' : 'green'}`}>
               {variance > 0 ? '+' : ''}
-              {fmt(variance)}
+              {formatINR(variance)}
             </div>
           </div>
           <div className="stat-card">
             <div className="label">Paid / Unpaid</div>
             <div className="value green">
-              {fmt(totalPaid)} <span style={{ fontSize: 14, color: '#999' }}>/</span>{' '}
-              <span className="red" style={{ fontSize: 20 }}>
-                {fmt(totalUnpaid)}
-              </span>
+              {formatINR(totalPaid)} <span className="muted">/</span>{' '}
+              <span className="red">{formatINR(totalUnpaid)}</span>
             </div>
           </div>
         </div>
@@ -251,8 +223,8 @@ export default function Costs() {
                     <span className="badge planning">{c.category}</span>
                   </td>
                   <td className="desc-cell">{c.description || '-'}</td>
-                  <td>{fmt(c.estimated_amount)}</td>
-                  <td>{fmt(c.actual_amount)}</td>
+                  <td>{formatINR(c.estimated_amount)}</td>
+                  <td>{formatINR(c.actual_amount)}</td>
                   <td>
                     {c.is_paid ? (
                       <span className="badge accepted">Paid</span>
@@ -266,9 +238,18 @@ export default function Costs() {
                     <button className="btn btn-sm btn-secondary" onClick={() => openEdit(c)}>
                       Edit
                     </button>
-                    <button className="btn btn-sm btn-danger" onClick={() => remove(c.id)}>
-                      Del
-                    </button>
+                    {c.bid_id ? (
+                      <span
+                        className="hint"
+                        title="Created by an accepted bid: change the bid instead"
+                      >
+                        from bid
+                      </span>
+                    ) : (
+                      <button className="btn btn-sm btn-danger" onClick={() => remove(c.id)}>
+                        Del
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -276,15 +257,23 @@ export default function Costs() {
           </table>
         )}
       </div>
+      <ListFooter shown={items.length} total={data.total} />
 
       {showModal && (
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{editId ? 'Edit Cost' : 'New Cost'}</h2>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cost-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="cost-modal-title">{editId ? 'Edit Cost' : 'New Cost'}</h2>
             {!editId && (
               <div className="form-group">
-                <label>Event *</label>
+                <label htmlFor="cost-event">Event *</label>
                 <select
+                  id="cost-event"
                   className={errors.event_id ? 'invalid' : ''}
                   value={form.event_id}
                   onChange={(e) => set('event_id', e.target.value)}
@@ -301,9 +290,11 @@ export default function Costs() {
             )}
             <div className="form-row">
               <div className="form-group">
-                <label>Vendor (Optional)</label>
+                <label htmlFor="cost-vendor">Vendor (optional)</label>
                 <select
-                  value={form.vendor_id || ''}
+                  id="cost-vendor"
+                  value={form.vendor_id}
+                  disabled={Boolean(form.bid_id)}
                   onChange={(e) => set('vendor_id', e.target.value)}
                 >
                   <option value="">No vendor</option>
@@ -315,21 +306,23 @@ export default function Costs() {
                 </select>
               </div>
               <div className="form-group">
-                <label>Category *</label>
+                <label htmlFor="cost-category">Category *</label>
                 <select
+                  id="cost-category"
                   className={errors.category ? 'invalid' : ''}
                   value={form.category}
                   onChange={(e) => set('category', e.target.value)}
                 >
-                  {CATEGORIES.map((c) => (
+                  {categories.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </select>
               </div>
             </div>
             <div className="form-group">
-              <label>Description</label>
+              <label htmlFor="cost-description">Description</label>
               <input
+                id="cost-description"
                 value={form.description || ''}
                 onChange={(e) => set('description', e.target.value)}
                 placeholder="What is this cost for?"
@@ -337,8 +330,9 @@ export default function Costs() {
             </div>
             <div className="form-row">
               <div className="form-group">
-                <label>Estimated Amount (INR)</label>
+                <label htmlFor="cost-estimated">Estimated Amount (INR)</label>
                 <input
+                  id="cost-estimated"
                   className={errors.estimated_amount ? 'invalid' : ''}
                   type="number"
                   min="0"
@@ -350,8 +344,9 @@ export default function Costs() {
                 )}
               </div>
               <div className="form-group">
-                <label>Actual Amount (INR)</label>
+                <label htmlFor="cost-actual">Actual Amount (INR)</label>
                 <input
+                  id="cost-actual"
                   className={errors.actual_amount ? 'invalid' : ''}
                   type="number"
                   min="0"
@@ -363,8 +358,9 @@ export default function Costs() {
             </div>
             <div className="form-row">
               <div className="form-group">
-                <label>Payment Status</label>
+                <label htmlFor="cost-paid">Payment Status</label>
                 <select
+                  id="cost-paid"
                   value={String(form.is_paid)}
                   onChange={(e) => set('is_paid', e.target.value === 'true')}
                 >
@@ -373,8 +369,9 @@ export default function Costs() {
                 </select>
               </div>
               <div className="form-group">
-                <label>Payment Date</label>
+                <label htmlFor="cost-payment-date">Payment Date</label>
                 <input
+                  id="cost-payment-date"
                   type="datetime-local"
                   value={form.payment_date || ''}
                   onChange={(e) => set('payment_date', e.target.value)}
