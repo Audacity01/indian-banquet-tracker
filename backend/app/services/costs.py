@@ -75,6 +75,10 @@ def update_cost(db: Session, cost_id: int, data: CostUpdate) -> Cost:
     return cost
 
 
+def mark_paid(db: Session, cost_id: int, paid_on: datetime | None = None) -> Cost:
+    return update_cost(db, cost_id, CostUpdate(is_paid=True, payment_date=paid_on))
+
+
 def delete_cost(db: Session, cost_id: int) -> None:
     cost = get_cost(db, cost_id)
     if cost.bid_id is not None:

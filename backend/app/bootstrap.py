@@ -2,6 +2,7 @@
 
     uv run python -m app.bootstrap                     # migrate the configured database
     uv run python -m app.bootstrap --create-database   # SQL Server: create it first if missing
+    uv run python -m app.bootstrap --seed              # then add the demo data (empty DB only)
 
 Docker Compose runs this once before the API starts.
 """
@@ -20,6 +21,8 @@ from sqlalchemy.engine import URL
 from sqlalchemy.exc import DBAPIError
 
 from app.core.config import Settings, get_settings
+from app.db.session import create_db_engine, create_session_factory
+from app.seed import seed
 
 logger = logging.getLogger("app.bootstrap")
 
@@ -66,11 +69,18 @@ def migrate(url: URL) -> None:
     logger.info("migrations applied")
 
 
-def run(settings: Settings, *, create_database: bool = False) -> None:
+def run(settings: Settings, *, create_database: bool = False, seed_demo_data: bool = False) -> None:
     url = settings.sqlalchemy_url
     if create_database:
         ensure_database(url)
     migrate(url)
+    if seed_demo_data:
+        engine = create_db_engine(url)
+        try:
+            with create_session_factory(engine)() as db:
+                seed(db)
+        finally:
+            engine.dispose()
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -80,9 +90,12 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="SQL Server only: create the database if it does not exist (needs rights on master)",
     )
+    parser.add_argument(
+        "--seed", action="store_true", help="add the demo data if the database has no events yet"
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    run(get_settings(), create_database=args.create_database)
+    run(get_settings(), create_database=args.create_database, seed_demo_data=args.seed)
 
 
 if __name__ == "__main__":
