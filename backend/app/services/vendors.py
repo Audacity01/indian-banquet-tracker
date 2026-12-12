@@ -55,9 +55,8 @@ def delete_vendor(db: Session, vendor_id: int) -> None:
     is kept (409), just as a bid whose cost is paid cannot be deleted.
     """
     vendor = get_vendor(db, vendor_id)
-    paid = db.scalar(
-        select(func.count(Cost.id)).where(Cost.vendor_id == vendor_id, Cost.is_paid.is_(True))
-    )
+    # The bare column, not .is_(True): SQL Server has no boolean type and rejects "is_paid IS 1".
+    paid = db.scalar(select(func.count(Cost.id)).where(Cost.vendor_id == vendor_id, Cost.is_paid))
     if paid:
         raise ConflictError(
             f"This vendor has {paid} paid cost{'s' if paid > 1 else ''}; a paid cost stays on its "
