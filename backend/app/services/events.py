@@ -4,11 +4,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Event
+from app.models.enums import EventStatus
 from app.schemas.event import EventCreate, EventUpdate
 from app.services.errors import NotFoundError
 
 
-def list_events(db: Session, status: str | None = None, city: str | None = None) -> list[Event]:
+def list_events(
+    db: Session, status: EventStatus | None = None, city: str | None = None
+) -> list[Event]:
     query = select(Event)
     if status:
         query = query.where(Event.status == status)

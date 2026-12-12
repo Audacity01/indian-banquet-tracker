@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.deps import DbSession
 from app.models import Event
+from app.models.enums import EventStatus
 from app.schemas.event import EventCreate, EventResponse, EventUpdate
 from app.services import events as service
 
@@ -9,7 +10,9 @@ router = APIRouter(prefix="/api/events", tags=["Events"])
 
 
 @router.get("/", response_model=list[EventResponse])
-def list_events(db: DbSession, status: str | None = None, city: str | None = None) -> list[Event]:
+def list_events(
+    db: DbSession, status: EventStatus | None = None, city: str | None = None
+) -> list[Event]:
     return service.list_events(db, status=status, city=city)
 
 

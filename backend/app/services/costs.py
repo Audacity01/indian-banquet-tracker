@@ -1,16 +1,31 @@
+"""Costs: manual entries, plus the ones accepted bids create (see app/services/bids.py)."""
+
+from datetime import datetime
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Cost, Event, Vendor
+from app.models.enums import Category
 from app.schemas.cost import CostCreate, CostUpdate
 from app.services.errors import ConflictError, NotFoundError
+
+
+def _apply_payment_rules(values: dict[str, Any], was_paid: bool) -> None:
+    """Paying without a date records today; marking a cost unpaid clears its payment date."""
+    is_paid = values.get("is_paid", was_paid)
+    if is_paid and values.get("payment_date") is None and not was_paid:
+        values["payment_date"] = datetime.now().replace(microsecond=0)
+    if not is_paid:
+        values["payment_date"] = None
 
 
 def list_costs(
     db: Session,
     event_id: int | None = None,
-    category: str | None = None,
-    is_paid: int | None = None,
+    category: Category | None = None,
+    is_paid: bool | None = None,
 ) -> list[Cost]:
     query = select(Cost)
     if event_id:
@@ -34,7 +49,9 @@ def create_cost(db: Session, data: CostCreate) -> Cost:
         raise NotFoundError("Event not found")
     if data.vendor_id and db.get(Vendor, data.vendor_id) is None:
         raise NotFoundError("Vendor not found")
-    cost = Cost(**data.model_dump())
+    values = data.model_dump()
+    _apply_payment_rules(values, was_paid=False)
+    cost = Cost(**values)
     db.add(cost)
     db.commit()
     db.refresh(cost)
@@ -46,12 +63,9 @@ def update_cost(db: Session, cost_id: int, data: CostUpdate) -> Cost:
     changes = data.model_dump(exclude_unset=True)
     if cost.bid_id is not None and changes.get("vendor_id", cost.vendor_id) != cost.vendor_id:
         raise ConflictError("This cost comes from an accepted bid; its vendor cannot change.")
-    if (
-        "vendor_id" in changes
-        and changes["vendor_id"]
-        and db.get(Vendor, changes["vendor_id"]) is None
-    ):
+    if changes.get("vendor_id") and db.get(Vendor, changes["vendor_id"]) is None:
         raise NotFoundError("Vendor not found")
+    _apply_payment_rules(changes, was_paid=cost.is_paid)
     for key, value in changes.items():
         setattr(cost, key, value)
     db.commit()

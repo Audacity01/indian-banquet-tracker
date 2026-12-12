@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.deps import DbSession
 from app.models import Vendor
+from app.models.enums import Category
 from app.schemas.vendor import VendorCreate, VendorResponse, VendorUpdate
 from app.services import vendors as service
 
@@ -10,7 +11,7 @@ router = APIRouter(prefix="/api/vendors", tags=["Vendors"])
 
 @router.get("/", response_model=list[VendorResponse])
 def list_vendors(
-    db: DbSession, category: str | None = None, city: str | None = None
+    db: DbSession, category: Category | None = None, city: str | None = None
 ) -> list[Vendor]:
     return service.list_vendors(db, category=category, city=city)
 

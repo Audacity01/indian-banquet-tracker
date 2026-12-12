@@ -2,11 +2,11 @@ import { useState, useEffect } from 'react';
 import { getCosts, createCost, updateCost, deleteCost, getEvents, getVendors } from '../services/api';
 import { useToast } from '../components/Toast';
 
-const CATEGORIES = ['Catering', 'Decoration', 'Venue', 'Entertainment', 'Photography', 'Transportation', 'Florist', 'Lighting', 'Miscellaneous'];
+const CATEGORIES = ['Catering', 'Decoration', 'Venue', 'Entertainment', 'Photography', 'Transportation', 'Florist', 'Lighting', 'Other'];
 
 const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
 
-const empty = { event_id: '', vendor_id: '', category: 'Catering', description: '', estimated_amount: 0, actual_amount: 0, is_paid: 0, payment_date: '' };
+const empty = { event_id: '', vendor_id: '', category: 'Catering', description: '', estimated_amount: 0, actual_amount: 0, is_paid: false, payment_date: '' };
 
 export default function Costs() {
   const [items, setItems] = useState([]);
@@ -64,7 +64,7 @@ export default function Costs() {
         vendor_id: form.vendor_id ? Number(form.vendor_id) : null,
         estimated_amount: Number(form.estimated_amount),
         actual_amount: Number(form.actual_amount),
-        is_paid: Number(form.is_paid),
+        is_paid: form.is_paid === true || form.is_paid === 'true',
         payment_date: form.payment_date || null,
       };
       if (editId) {
@@ -94,7 +94,7 @@ export default function Costs() {
 
   const markPaid = async (cost) => {
     try {
-      await updateCost(cost.id, { is_paid: 1, payment_date: new Date().toISOString() });
+      await updateCost(cost.id, { is_paid: true });
       toast('Marked as paid');
       load();
     } catch {
@@ -123,8 +123,8 @@ export default function Costs() {
           </select>
           <select className="btn btn-secondary" value={filterPaid} onChange={e => setFilterPaid(e.target.value)}>
             <option value="">All</option>
-            <option value="1">Paid</option>
-            <option value="0">Unpaid</option>
+            <option value="true">Paid</option>
+            <option value="false">Unpaid</option>
           </select>
           <button className="btn btn-primary" onClick={openNew}>+ New Cost</button>
         </div>
@@ -238,9 +238,9 @@ export default function Costs() {
             <div className="form-row">
               <div className="form-group">
                 <label>Payment Status</label>
-                <select value={form.is_paid} onChange={e => set('is_paid', e.target.value)}>
-                  <option value={0}>Unpaid</option>
-                  <option value={1}>Paid</option>
+                <select value={String(form.is_paid)} onChange={e => set('is_paid', e.target.value === 'true')}>
+                  <option value="false">Unpaid</option>
+                  <option value="true">Paid</option>
                 </select>
               </div>
               <div className="form-group">

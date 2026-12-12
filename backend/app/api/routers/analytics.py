@@ -3,6 +3,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.api.deps import DbSession
+from app.models.enums import Category
 from app.schemas.analytics import (
     DashboardStats,
     EventBudget,
@@ -30,7 +31,9 @@ def price_analysis(db: DbSession) -> list[PriceAnalysis]:
 
 
 @router.get("/vendor-comparison", response_model=list[VendorPriceComparison])
-def vendor_comparison(db: DbSession, category: str | None = None) -> list[VendorPriceComparison]:
+def vendor_comparison(
+    db: DbSession, category: Category | None = None
+) -> list[VendorPriceComparison]:
     return service.vendor_comparison(db, category=category)
 
 

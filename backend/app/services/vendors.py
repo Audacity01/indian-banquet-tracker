@@ -2,11 +2,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Vendor
+from app.models.enums import Category
 from app.schemas.vendor import VendorCreate, VendorUpdate
 from app.services.errors import NotFoundError
 
 
-def list_vendors(db: Session, category: str | None = None, city: str | None = None) -> list[Vendor]:
+def list_vendors(
+    db: Session, category: Category | None = None, city: str | None = None
+) -> list[Vendor]:
     query = select(Vendor)
     if category:
         query = query.where(Vendor.category == category)

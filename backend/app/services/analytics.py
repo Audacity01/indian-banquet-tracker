@@ -1,27 +1,46 @@
+"""Read-only aggregates for the dashboard and the price-analysis page."""
+
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Bid, Cost, Event, Vendor
+from app.models.enums import BidStatus, Category
 from app.schemas.analytics import DashboardStats, EventBudget, PriceAnalysis, VendorPriceComparison
+
+CENT = Decimal("0.01")
+
+
+def _money(value: object) -> Decimal:
+    """Aggregates come back as Decimal, float or int depending on the database; normalise them."""
+    if value is None:
+        return Decimal("0.00")
+    return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _percent(part: Decimal | int, whole: Decimal | int) -> float:
+    if not whole:
+        return 0.0
+    return float((Decimal(part) / Decimal(whole) * 100).quantize(CENT, rounding=ROUND_HALF_UP))
 
 
 def dashboard(db: Session) -> DashboardStats:
-    total_actual = db.scalar(select(func.coalesce(func.sum(Cost.actual_amount), 0))) or 0
-    total_budget = db.scalar(select(func.coalesce(func.sum(Event.budget), 0))) or 0
+    total_budget = _money(db.scalar(select(func.sum(Event.budget))))
+    total_actual = _money(db.scalar(select(func.sum(Cost.actual_amount))))
     return DashboardStats(
         total_events=db.scalar(select(func.count(Event.id))) or 0,
         total_vendors=db.scalar(select(func.count(Vendor.id))) or 0,
         total_bids=db.scalar(select(func.count(Bid.id))) or 0,
-        total_budget=round(total_budget, 2),
-        total_estimated_cost=round(
-            db.scalar(select(func.coalesce(func.sum(Cost.estimated_amount), 0))) or 0, 2
-        ),
-        total_actual_cost=round(total_actual, 2),
-        budget_utilization=round(total_actual / total_budget * 100, 2) if total_budget else 0,
-        pending_bids=db.scalar(select(func.count(Bid.id)).where(Bid.status == "Pending")) or 0,
-        accepted_bids=db.scalar(select(func.count(Bid.id)).where(Bid.status == "Accepted")) or 0,
+        total_budget=total_budget,
+        total_estimated_cost=_money(db.scalar(select(func.sum(Cost.estimated_amount)))),
+        total_actual_cost=total_actual,
+        budget_utilization=_percent(total_actual, total_budget),
+        pending_bids=db.scalar(select(func.count(Bid.id)).where(Bid.status == BidStatus.PENDING))
+        or 0,
+        accepted_bids=db.scalar(select(func.count(Bid.id)).where(Bid.status == BidStatus.ACCEPTED))
+        or 0,
     )
 
 
@@ -37,30 +56,27 @@ def budget_overview(db: Session, event_id: int | None = None) -> list[EventBudge
         .subquery()
     )
     query = (
-        select(
-            Event.id,
-            Event.name,
-            Event.budget,
-            func.coalesce(totals.c.estimated, 0).label("estimated"),
-            func.coalesce(totals.c.actual, 0).label("actual"),
-        )
+        select(Event.id, Event.name, Event.budget, totals.c.estimated, totals.c.actual)
         .outerjoin(totals, totals.c.event_id == Event.id)
         .order_by(Event.event_date)
     )
     if event_id:
         query = query.where(Event.id == event_id)
-    return [
-        EventBudget(
-            event_id=r.id,
-            event_name=r.name,
-            budget=round(r.budget, 2),
-            estimated_cost=round(r.estimated, 2),
-            actual_cost=round(r.actual, 2),
-            remaining=round(r.budget - r.actual, 2),
-            utilization=round(r.actual / r.budget * 100, 2) if r.budget else 0,
+    rows = []
+    for r in db.execute(query):
+        budget, actual = _money(r.budget), _money(r.actual)
+        rows.append(
+            EventBudget(
+                event_id=r.id,
+                event_name=r.name,
+                budget=budget,
+                estimated_cost=_money(r.estimated),
+                actual_cost=actual,
+                remaining=budget - actual,
+                utilization=_percent(actual, budget),
+            )
         )
-        for r in db.execute(query)
-    ]
+    return rows
 
 
 def price_analysis(db: Session) -> list[PriceAnalysis]:
@@ -74,20 +90,21 @@ def price_analysis(db: Session) -> list[PriceAnalysis]:
         )
         .join(Vendor, Bid.vendor_id == Vendor.id)
         .group_by(Vendor.category)
+        .order_by(Vendor.category)
     ).all()
     return [
         PriceAnalysis(
             category=r.category,
-            avg_bid_amount=round(r.avg_bid, 2),
-            min_bid_amount=round(r.min_bid, 2),
-            max_bid_amount=round(r.max_bid, 2),
+            avg_bid_amount=_money(r.avg_bid),
+            min_bid_amount=_money(r.min_bid),
+            max_bid_amount=_money(r.max_bid),
             total_bids=r.total_bids,
         )
         for r in rows
     ]
 
 
-def vendor_comparison(db: Session, category: str | None = None) -> list[VendorPriceComparison]:
+def vendor_comparison(db: Session, category: Category | None = None) -> list[VendorPriceComparison]:
     query = select(
         Vendor.id,
         Vendor.name,
@@ -102,7 +119,9 @@ def vendor_comparison(db: Session, category: str | None = None) -> list[VendorPr
     for r in rows:
         accepted = (
             db.scalar(
-                select(func.count(Bid.id)).where(Bid.vendor_id == r.id, Bid.status == "Accepted")
+                select(func.count(Bid.id)).where(
+                    Bid.vendor_id == r.id, Bid.status == BidStatus.ACCEPTED
+                )
             )
             or 0
         )
@@ -111,9 +130,9 @@ def vendor_comparison(db: Session, category: str | None = None) -> list[VendorPr
                 vendor_id=r.id,
                 vendor_name=r.name,
                 category=r.category,
-                avg_bid=round(r.avg_bid, 2),
+                avg_bid=_money(r.avg_bid),
                 total_bids=r.total_bids,
-                acceptance_rate=round(accepted / r.total_bids * 100, 2) if r.total_bids else 0,
+                acceptance_rate=_percent(accepted, r.total_bids),
             )
         )
     return result
@@ -133,7 +152,7 @@ def recent_activity(db: Session) -> dict[str, list[dict[str, Any]]]:
                 "event_type": e.event_type,
                 "status": e.status,
                 "event_date": e.event_date.isoformat() if e.event_date else None,
-                "budget": e.budget,
+                "budget": float(e.budget),
                 "guest_count": e.guest_count,
             }
             for e in recent_events
@@ -141,7 +160,7 @@ def recent_activity(db: Session) -> dict[str, list[dict[str, Any]]]:
         "recent_bids": [
             {
                 "id": b.id,
-                "bid_amount": b.bid_amount,
+                "bid_amount": float(b.bid_amount),
                 "status": b.status,
                 "vendor_name": b.vendor_name,
                 "event_name": b.event_name,
@@ -173,14 +192,17 @@ def cost_breakdown(db: Session, event_id: int | None = None) -> list[dict[str, A
     )
     if event_id:
         query = query.where(Cost.event_id == event_id)
-    rows = db.execute(query.group_by(Cost.category)).all()
-    return [
-        {
-            "category": r.category,
-            "total_estimated": round(r.total_estimated, 2),
-            "total_actual": round(r.total_actual, 2),
-            "count": r.count,
-            "variance": round(r.total_actual - r.total_estimated, 2),
-        }
-        for r in rows
-    ]
+    rows = db.execute(query.group_by(Cost.category).order_by(Cost.category)).all()
+    result = []
+    for r in rows:
+        estimated, actual = _money(r.total_estimated), _money(r.total_actual)
+        result.append(
+            {
+                "category": Category(r.category),
+                "total_estimated": float(estimated),
+                "total_actual": float(actual),
+                "count": r.count,
+                "variance": float(actual - estimated),
+            }
+        )
+    return result

@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.deps import DbSession
 from app.models import Cost
+from app.models.enums import Category
 from app.schemas.cost import CostCreate, CostResponse, CostUpdate
 from app.services import costs as service
 
@@ -12,8 +13,8 @@ router = APIRouter(prefix="/api/costs", tags=["Costs"])
 def list_costs(
     db: DbSession,
     event_id: int | None = None,
-    category: str | None = None,
-    is_paid: int | None = None,
+    category: Category | None = None,
+    is_paid: bool | None = None,
 ) -> list[Cost]:
     return service.list_costs(db, event_id=event_id, category=category, is_paid=is_paid)
 

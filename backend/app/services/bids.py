@@ -11,10 +11,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Bid, Cost, Event, Vendor
+from app.models.enums import BidStatus
 from app.schemas.bid import BidCreate, BidUpdate
 from app.services.errors import ConflictError, NotFoundError
-
-ACCEPTED = "Accepted"
 
 
 def _cost_for(bid: Bid, vendor: Vendor) -> Cost:
@@ -25,7 +24,7 @@ def _cost_for(bid: Bid, vendor: Vendor) -> Cost:
         description=f"Accepted bid from {vendor.name}",
         estimated_amount=bid.bid_amount,
         actual_amount=bid.bid_amount,
-        is_paid=0,
+        is_paid=False,
     )
 
 
@@ -37,7 +36,7 @@ def _ensure_unpaid(cost: Cost, action: str) -> None:
 
 
 def _apply_cost_rules(bid: Bid, amount_changed: bool) -> None:
-    if bid.status == ACCEPTED:
+    if bid.status == BidStatus.ACCEPTED:
         if bid.cost is None:
             bid.cost = _cost_for(bid, bid.vendor)
         elif amount_changed:
@@ -53,7 +52,7 @@ def list_bids(
     db: Session,
     event_id: int | None = None,
     vendor_id: int | None = None,
-    status: str | None = None,
+    status: BidStatus | None = None,
 ) -> list[Bid]:
     query = select(Bid)
     if event_id:

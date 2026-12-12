@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, Unicode, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.enums import Category, enum_column
 
 if TYPE_CHECKING:
     from app.models.bid import Bid
@@ -16,17 +18,22 @@ if TYPE_CHECKING:
 
 class Cost(Base):
     __tablename__ = "costs"
+    __table_args__ = (
+        CheckConstraint(
+            "estimated_amount >= 0 AND actual_amount >= 0", name="amounts_non_negative"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     event_id: Mapped[int] = mapped_column(ForeignKey("events.id"), index=True)
     vendor_id: Mapped[int | None] = mapped_column(ForeignKey("vendors.id"), index=True)
     # Set only for the cost an accepted bid creates; the bid owns it (see app/services/bids.py).
     bid_id: Mapped[int | None] = mapped_column(ForeignKey("bids.id"), unique=True)
-    category: Mapped[str] = mapped_column(String(100))
-    description: Mapped[str | None] = mapped_column(String(500))
-    estimated_amount: Mapped[float] = mapped_column(Float, default=0.0)
-    actual_amount: Mapped[float] = mapped_column(Float, default=0.0)
-    is_paid: Mapped[int] = mapped_column(default=0)
+    category: Mapped[Category] = mapped_column(enum_column(Category, "category"))
+    description: Mapped[str | None] = mapped_column(Unicode(500))
+    estimated_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    actual_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    is_paid: Mapped[bool] = mapped_column(default=False)
     payment_date: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime | None] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(

@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.deps import DbSession
 from app.models import Bid
+from app.models.enums import BidStatus
 from app.schemas.bid import BidCreate, BidResponse, BidUpdate
 from app.services import bids as service
 
@@ -13,7 +14,7 @@ def list_bids(
     db: DbSession,
     event_id: int | None = None,
     vendor_id: int | None = None,
-    status: str | None = None,
+    status: BidStatus | None = None,
 ) -> list[Bid]:
     return service.list_bids(db, event_id=event_id, vendor_id=vendor_id, status=status)
 
