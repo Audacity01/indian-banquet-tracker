@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, NavLink } from 'react-router';
 import { ToastProvider } from './components/Toast';
 import Dashboard from './pages/Dashboard';
 import Events from './pages/Events';
