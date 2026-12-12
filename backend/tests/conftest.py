@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -8,6 +9,11 @@ import app.models  # noqa: F401  (registers the tables)
 from app.core.config import Settings
 from app.db.base import Base
 from app.main import create_app
+
+
+def days_from_now(days: int) -> str:
+    """An ISO date-time relative to today, so "upcoming" stays upcoming whenever the tests run."""
+    return (datetime.now() + timedelta(days=days)).replace(microsecond=0).isoformat()
 
 
 @pytest.fixture
@@ -32,7 +38,7 @@ def make_event(client: TestClient) -> Any:
         payload = {
             "name": "Sharma Wedding",
             "event_type": "Wedding",
-            "event_date": "2027-02-14T18:00:00",
+            "event_date": days_from_now(60),
             "venue": "Sheesh Mahal Banquets",
             "city": "Jaipur",
             "guest_count": 400,

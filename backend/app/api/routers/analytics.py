@@ -1,13 +1,13 @@
-from typing import Any
-
 from fastapi import APIRouter
 
 from app.api.deps import DbSession
 from app.models.enums import Category
 from app.schemas.analytics import (
+    CostBreakdown,
     DashboardStats,
     EventBudget,
     PriceAnalysis,
+    RecentActivity,
     VendorPriceComparison,
 )
 from app.services import analytics as service
@@ -37,11 +37,11 @@ def vendor_comparison(
     return service.vendor_comparison(db, category=category)
 
 
-@router.get("/recent-activity")
-def recent_activity(db: DbSession) -> dict[str, list[dict[str, Any]]]:
+@router.get("/recent-activity", response_model=RecentActivity)
+def recent_activity(db: DbSession) -> RecentActivity:
     return service.recent_activity(db)
 
 
-@router.get("/cost-breakdown")
-def cost_breakdown(db: DbSession, event_id: int | None = None) -> list[dict[str, Any]]:
+@router.get("/cost-breakdown", response_model=list[CostBreakdown])
+def cost_breakdown(db: DbSession, event_id: int | None = None) -> list[CostBreakdown]:
     return service.cost_breakdown(db, event_id=event_id)

@@ -5,6 +5,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import days_from_now
+
 
 @pytest.fixture
 def scenario(
@@ -12,7 +14,7 @@ def scenario(
 ) -> dict[str, Any]:
     """Two events, three vendors, five bids (two accepted) and one manual cost."""
     wedding = make_event(name="Sharma Wedding", budget=1000000)
-    reception = make_event(name="Kapoor Reception", budget=400000, event_date="2027-03-01T19:00:00")
+    reception = make_event(name="Kapoor Reception", budget=400000, event_date=days_from_now(90))
     caterer = make_vendor(name="Rajwada Caterers", category="Catering")
     rival = make_vendor(name="Annapurna Caterers", category="Catering")
     decor = make_vendor(name="Shubh Decorators", category="Decoration")
@@ -98,3 +100,15 @@ def test_empty_database_gives_zeroes(client: TestClient) -> None:
     assert stats["budget_utilization"] == 0
     assert client.get("/api/analytics/price-analysis").json() == []
     assert client.get("/api/analytics/budget").json() == []
+
+
+def test_recent_activity_lists_latest_bids_and_upcoming_events(
+    client: TestClient, scenario: dict[str, Any]
+) -> None:
+    activity = client.get("/api/analytics/recent-activity").json()
+    assert len(activity["recent_events"]) == 2
+    assert len(activity["recent_bids"]) == 5
+    assert activity["recent_bids"][0]["vendor_name"] == "Shubh Decorators"
+    assert activity["recent_bids"][0]["bid_amount"] == 80000
+    upcoming = [e["name"] for e in activity["upcoming_events"]]
+    assert upcoming == ["Sharma Wedding", "Kapoor Reception"]

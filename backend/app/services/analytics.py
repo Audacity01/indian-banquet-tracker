@@ -1,14 +1,23 @@
 """Read-only aggregates for the dashboard and the price-analysis page."""
 
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
 
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import Bid, Cost, Event, Vendor
 from app.models.enums import BidStatus, Category
-from app.schemas.analytics import DashboardStats, EventBudget, PriceAnalysis, VendorPriceComparison
+from app.schemas.analytics import (
+    CostBreakdown,
+    DashboardStats,
+    EventBudget,
+    PriceAnalysis,
+    RecentActivity,
+    RecentBid,
+    RecentEvent,
+    UpcomingEvent,
+    VendorPriceComparison,
+)
 
 CENT = Decimal("0.01")
 
@@ -131,59 +140,27 @@ def vendor_comparison(db: Session, category: Category | None = None) -> list[Ven
     ]
 
 
-def recent_activity(db: Session) -> dict[str, list[dict[str, Any]]]:
+def recent_activity(db: Session) -> RecentActivity:
     recent_events = db.scalars(
         select(Event).order_by(Event.created_at.desc(), Event.id.desc()).limit(5)
-    ).all()
+    )
     recent_bids = db.scalars(
         select(Bid)
         .options(selectinload(Bid.vendor), selectinload(Bid.event))
         .order_by(Bid.submitted_at.desc(), Bid.id.desc())
         .limit(5)
-    ).all()
+    )
     upcoming = db.scalars(
         select(Event).where(Event.event_date >= func.now()).order_by(Event.event_date).limit(5)
-    ).all()
-    return {
-        "recent_events": [
-            {
-                "id": e.id,
-                "name": e.name,
-                "event_type": e.event_type,
-                "status": e.status,
-                "event_date": e.event_date.isoformat() if e.event_date else None,
-                "budget": float(e.budget),
-                "guest_count": e.guest_count,
-            }
-            for e in recent_events
-        ],
-        "recent_bids": [
-            {
-                "id": b.id,
-                "bid_amount": float(b.bid_amount),
-                "status": b.status,
-                "vendor_name": b.vendor_name,
-                "event_name": b.event_name,
-                "submitted_at": b.submitted_at.isoformat() if b.submitted_at else None,
-            }
-            for b in recent_bids
-        ],
-        "upcoming_events": [
-            {
-                "id": e.id,
-                "name": e.name,
-                "event_type": e.event_type,
-                "event_date": e.event_date.isoformat() if e.event_date else None,
-                "venue": e.venue,
-                "city": e.city,
-                "guest_count": e.guest_count,
-            }
-            for e in upcoming
-        ],
-    }
+    )
+    return RecentActivity(
+        recent_events=[RecentEvent.model_validate(e) for e in recent_events],
+        recent_bids=[RecentBid.model_validate(b) for b in recent_bids],
+        upcoming_events=[UpcomingEvent.model_validate(e) for e in upcoming],
+    )
 
 
-def cost_breakdown(db: Session, event_id: int | None = None) -> list[dict[str, Any]]:
+def cost_breakdown(db: Session, event_id: int | None = None) -> list[CostBreakdown]:
     query = select(
         Cost.category,
         func.sum(Cost.estimated_amount).label("total_estimated"),
@@ -197,12 +174,12 @@ def cost_breakdown(db: Session, event_id: int | None = None) -> list[dict[str, A
     for r in rows:
         estimated, actual = _money(r.total_estimated), _money(r.total_actual)
         result.append(
-            {
-                "category": Category(r.category),
-                "total_estimated": float(estimated),
-                "total_actual": float(actual),
-                "count": r.count,
-                "variance": float(actual - estimated),
-            }
+            CostBreakdown(
+                category=r.category,
+                total_estimated=estimated,
+                total_actual=actual,
+                count=r.count,
+                variance=actual - estimated,
+            )
         )
     return result
