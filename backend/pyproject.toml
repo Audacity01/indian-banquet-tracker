@@ -12,6 +12,7 @@ dependencies = [
     "pyodbc>=5.5.0",
     "pydantic>=2.14.4",
     "email-validator>=2.4.0",
+    "alembic>=1.20.1",
     "pydantic-settings>=2.16.4",
 ]
 

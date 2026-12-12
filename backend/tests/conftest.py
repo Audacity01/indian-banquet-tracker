@@ -4,7 +4,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import app.models  # noqa: F401  (registers the tables)
 from app.core.config import Settings
+from app.db.base import Base
 from app.main import create_app
 
 
@@ -16,7 +18,11 @@ def settings() -> Settings:
 
 @pytest.fixture
 def client(settings: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(settings)) as test_client:
+    application = create_app(settings)
+    # Tests build the schema from the models (fast); test_migrations.py checks that the
+    # Alembic migrations produce the same schema.
+    Base.metadata.create_all(application.state.engine)
+    with TestClient(application) as test_client:
         yield test_client
 
 

@@ -1,4 +1,7 @@
-"""Application factory. Run with: uvicorn app.main:create_app --factory"""
+"""Application factory. Run with: uvicorn app.main:create_app --factory
+
+The schema is managed by Alembic (python -m app.bootstrap), never created at startup.
+"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -10,7 +13,6 @@ from fastapi.responses import JSONResponse
 from app import __version__
 from app.api.routers import analytics, bids, costs, events, vendors
 from app.core.config import Settings, get_settings
-from app.db.base import Base
 from app.db.session import create_db_engine, create_session_factory
 from app.services.errors import DomainError
 
@@ -21,7 +23,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        Base.metadata.create_all(bind=engine)
         yield
         engine.dispose()
 
