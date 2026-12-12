@@ -72,7 +72,7 @@ def budget_overview(db: Session, event_id: int | None = None) -> list[EventBudge
     if event_id:
         query = query.where(Event.id == event_id)
     rows = []
-    for r in db.execute(query):
+    for r in db.execute(query).all():
         budget, actual = _money(r.budget), _money(r.actual)
         rows.append(
             EventBudget(
@@ -136,23 +136,25 @@ def vendor_comparison(db: Session, category: Category | None = None) -> list[Ven
             total_bids=r.total_bids,
             acceptance_rate=_percent(r.accepted or 0, r.total_bids),
         )
-        for r in db.execute(query)
+        for r in db.execute(query).all()
     ]
 
 
 def recent_activity(db: Session) -> RecentActivity:
+    # Each result is read in full (.all()) before the next query: SQL Server connections without
+    # MARS refuse a new statement while an earlier one still has unread rows.
     recent_events = db.scalars(
         select(Event).order_by(Event.created_at.desc(), Event.id.desc()).limit(5)
-    )
+    ).all()
     recent_bids = db.scalars(
         select(Bid)
         .options(selectinload(Bid.vendor), selectinload(Bid.event))
         .order_by(Bid.submitted_at.desc(), Bid.id.desc())
         .limit(5)
-    )
+    ).all()
     upcoming = db.scalars(
         select(Event).where(Event.event_date >= func.now()).order_by(Event.event_date).limit(5)
-    )
+    ).all()
     return RecentActivity(
         recent_events=[RecentEvent.model_validate(e) for e in recent_events],
         recent_bids=[RecentBid.model_validate(b) for b in recent_bids],
