@@ -201,8 +201,8 @@ erDiagram
 ## Testing and quality
 
 ```bash
-cd backend  && uv sync --locked && uv run pytest --cov     # 80 tests: API, rules, migrations, telemetry
-cd frontend && npm ci && npm test                          # 25 tests: bid and cost forms, helpers
+(cd backend  && uv sync --locked && uv run pytest --cov)   # 81 tests: API, rules, migrations, telemetry
+(cd frontend && npm ci && npm test)                        # 27 tests: bid and cost pages, helpers
 ```
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push to `main` and every pull request:
@@ -225,6 +225,7 @@ The API reads environment variables (or a git-ignored `backend/.env`; see
 | --- | --- | --- |
 | `DATABASE_URL` | - | Full SQLAlchemy URL; overrides the `DB_*` settings. Without it or `DB_SERVER`, a local SQLite file `./banquet.db` |
 | `DB_SERVER`, `DB_PORT`, `DB_NAME` | -, 1433, `IndianBanquetTracker` | SQL Server location |
+| `DB_DRIVER` | `ODBC Driver 18 for SQL Server` | The ODBC driver name (the Docker image installs this one) |
 | `DB_USERNAME`, `DB_PASSWORD` | - | SQL login; required with `DB_SERVER` unless `DB_AUTHENTICATION` is set |
 | `DB_AUTHENTICATION` | - | Entra ID auth through ODBC Driver 18, e.g. `ActiveDirectoryMsi` for a managed identity (no password) |
 | `DB_ENCRYPT`, `DB_TRUST_SERVER_CERTIFICATE` | `true`, `false` | TLS to SQL Server; trust a self-signed certificate only for a local container |

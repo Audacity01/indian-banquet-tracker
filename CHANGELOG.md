@@ -32,7 +32,7 @@ The first versioned release: the March 2026 prototype, restructured and hardened
 
 - `/health` with a database check, `/api/meta`, `/api/analytics/budget`, pagination with `X-Total-Count`,
   JSON logs with request ids, and opt-in OpenTelemetry export to Azure Monitor.
-- Tests: 80 backend (pytest) and 25 frontend (Vitest, Testing Library).
+- Tests: 81 backend (pytest) and 27 frontend (Vitest, Testing Library).
 - Docker images, a Compose stack on SQL Server 2022 with a SQLite `lite` profile, demo seed data, CI with an
   end-to-end smoke test on both databases, and Dependabot.
 
