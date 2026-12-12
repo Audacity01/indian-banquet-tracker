@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # --- build: resolve the locked dependencies into a virtual environment ---------------------------
-FROM ghcr.io/astral-sh/uv:0.13.14 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.15 AS uv
 
-FROM python:3.12-slim-bookworm AS build
+FROM python:3.15-slim-bookworm AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-install-project
 
 # --- runtime: Python, the Microsoft ODBC Driver 18 and the app, as a non-root user ---------------
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.15-slim-bookworm AS runtime
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl gnupg \

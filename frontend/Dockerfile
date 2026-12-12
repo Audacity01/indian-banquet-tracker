@@ -11,7 +11,7 @@ ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
 # --- runtime: nginx serves the bundle and proxies the API (non-root, port 8080) -----------------
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # The nginx entrypoint renders templates/*.template with envsubst at startup.
 ENV API_UPSTREAM=http://api:8000
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
