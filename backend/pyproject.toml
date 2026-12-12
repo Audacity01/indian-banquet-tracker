@@ -53,7 +53,7 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "."
-packages = ["app"]
+files = ["app", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
