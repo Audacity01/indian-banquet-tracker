@@ -104,6 +104,10 @@ def test_paying_a_cost_records_the_date_and_unpaying_clears_it(
     assert paid["is_paid"] is True
     assert paid["payment_date"] is not None
 
+    # Clearing the date of a paid cost puts today's date back: paid always means dated.
+    cleared = client.put(f"/api/costs/{cost['id']}", json={"payment_date": None}).json()
+    assert cleared["payment_date"] is not None
+
     unpaid = client.put(f"/api/costs/{cost['id']}", json={"is_paid": False}).json()
     assert unpaid["payment_date"] is None
 

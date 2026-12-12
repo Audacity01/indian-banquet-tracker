@@ -13,13 +13,14 @@ from app.services.errors import ConflictError, NotFoundError
 from app.services.pagination import Page, paginate
 
 
-def _apply_payment_rules(values: dict[str, Any], was_paid: bool) -> None:
-    """Paying without a date records today; marking a cost unpaid clears its payment date."""
-    is_paid = values.get("is_paid", was_paid)
-    if is_paid and values.get("payment_date") is None and not was_paid:
-        values["payment_date"] = datetime.now().replace(microsecond=0)
-    if not is_paid:
+def _apply_payment_rules(
+    values: dict[str, Any], was_paid: bool = False, paid_on: datetime | None = None
+) -> None:
+    """A paid cost always has a payment date (today if none is given); an unpaid one has none."""
+    if not values.get("is_paid", was_paid):
         values["payment_date"] = None
+    elif values.get("payment_date", paid_on) is None:
+        values["payment_date"] = datetime.now().replace(microsecond=0)
 
 
 def list_costs(
@@ -52,7 +53,7 @@ def create_cost(db: Session, data: CostCreate) -> Cost:
     if data.vendor_id and db.get(Vendor, data.vendor_id) is None:
         raise NotFoundError("Vendor not found")
     values = data.model_dump()
-    _apply_payment_rules(values, was_paid=False)
+    _apply_payment_rules(values)
     cost = Cost(**values)
     db.add(cost)
     db.commit()
@@ -67,7 +68,7 @@ def update_cost(db: Session, cost_id: int, data: CostUpdate) -> Cost:
         raise ConflictError("This cost comes from an accepted bid; its vendor cannot change.")
     if changes.get("vendor_id") and db.get(Vendor, changes["vendor_id"]) is None:
         raise NotFoundError("Vendor not found")
-    _apply_payment_rules(changes, was_paid=cost.is_paid)
+    _apply_payment_rules(changes, was_paid=cost.is_paid, paid_on=cost.payment_date)
     for key, value in changes.items():
         setattr(cost, key, value)
     db.commit()
