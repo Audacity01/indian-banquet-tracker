@@ -16,7 +16,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: '▣', end: true },
   { to: '/events', label: 'Events', icon: '☆' },
   { to: '/vendors', label: 'Vendors', icon: '⚙' },
-  { to: '/bids', label: 'Biddings', icon: '✉' },
+  { to: '/bids', label: 'Bids', icon: '✉' },
   { to: '/costs', label: 'Costs', icon: '₹' },
   { to: '/analysis', label: 'Price Analysis', icon: '☰' },
 ];

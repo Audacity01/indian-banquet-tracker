@@ -16,6 +16,7 @@ import {
 } from 'recharts';
 import ErrorState from '../components/ErrorState';
 import Spinner from '../components/Spinner';
+import { CATEGORY_AXIS } from '../constants';
 import { useMeta } from '../context/meta';
 import { useApiData } from '../hooks/useApiData';
 import { getPriceAnalysis, getVendorComparison } from '../services/api';
@@ -92,7 +93,7 @@ export default function PriceAnalysis() {
           <ResponsiveContainer width="100%" height={350}>
             <BarChart data={priceData}>
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="category" fontSize={12} />
+              <XAxis {...CATEGORY_AXIS} />
               <YAxis fontSize={12} tickFormatter={formatCompactINR} />
               <Tooltip formatter={(v) => formatINR(v)} />
               <Legend />

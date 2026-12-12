@@ -148,7 +148,7 @@ export default function Bids() {
   return (
     <div>
       <div className="page-header">
-        <h1>Biddings Management</h1>
+        <h1>Bid Management</h1>
         <div className="toolbar">
           <select
             className="btn btn-secondary"

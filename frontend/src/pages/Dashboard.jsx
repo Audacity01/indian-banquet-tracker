@@ -14,7 +14,7 @@ import {
 } from 'recharts';
 import ErrorState from '../components/ErrorState';
 import Spinner from '../components/Spinner';
-import { CHART_COLORS } from '../constants';
+import { CATEGORY_AXIS, CHART_COLORS } from '../constants';
 import { useApiData } from '../hooks/useApiData';
 import {
   getBudgetOverview,
@@ -121,7 +121,7 @@ export default function Dashboard() {
               <ResponsiveContainer width="100%" height={300}>
                 <BarChart data={costData}>
                   <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="category" fontSize={12} />
+                  <XAxis {...CATEGORY_AXIS} />
                   <YAxis fontSize={12} tickFormatter={formatCompactINR} />
                   <Tooltip formatter={(v) => formatINR(v)} />
                   <Legend />

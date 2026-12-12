@@ -4,6 +4,16 @@
 /** The happy path a bid moves along; Rejected is shown on its own. */
 export const BID_FLOW = ['Pending', 'Negotiating', 'Accepted'];
 
+/** X axis props for a bar chart with one bar group per category: every label shown, slanted to fit. */
+export const CATEGORY_AXIS = {
+  dataKey: 'category',
+  interval: 0,
+  angle: -35,
+  textAnchor: 'end',
+  height: 70,
+  fontSize: 11,
+};
+
 export const CHART_COLORS = [
   '#e94560',
   '#0f3460',
