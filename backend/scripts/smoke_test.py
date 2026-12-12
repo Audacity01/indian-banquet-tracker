@@ -71,6 +71,10 @@ def main() -> None:
     status, page = call("GET", "/bids")
     expect(status == 200 and '<div id="root">' in page, "client-side routes serve the SPA")
 
+    # FastAPI redirects /api/events to /api/events/; the redirect must keep the proxy's host:port.
+    status, listed = call("GET", "/api/events")
+    expect(status == 200 and isinstance(listed, list), "a redirect via the proxy keeps the port")
+
     suffix = str(int(time.time()))
     _, event = call(
         "POST",
