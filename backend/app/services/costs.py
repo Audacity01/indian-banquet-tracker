@@ -4,12 +4,13 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import Cost, Event, Vendor
 from app.models.enums import Category
 from app.schemas.cost import CostCreate, CostUpdate
 from app.services.errors import ConflictError, NotFoundError
+from app.services.pagination import Page, paginate
 
 
 def _apply_payment_rules(values: dict[str, Any], was_paid: bool) -> None:
@@ -26,15 +27,16 @@ def list_costs(
     event_id: int | None = None,
     category: Category | None = None,
     is_paid: bool | None = None,
-) -> list[Cost]:
-    query = select(Cost)
+    page: Page = Page(),
+) -> tuple[list[Cost], int]:
+    query = select(Cost).options(selectinload(Cost.vendor), selectinload(Cost.event))
     if event_id:
         query = query.where(Cost.event_id == event_id)
     if category:
         query = query.where(Cost.category == category)
     if is_paid is not None:
         query = query.where(Cost.is_paid == is_paid)
-    return list(db.scalars(query.order_by(Cost.created_at.desc(), Cost.id.desc())))
+    return paginate(db, query.order_by(Cost.created_at.desc(), Cost.id.desc()), page)
 
 
 def get_cost(db: Session, cost_id: int) -> Cost:

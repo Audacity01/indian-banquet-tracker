@@ -1,6 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
-from app.api.deps import DbSession
+from app.api.deps import DbSession, PageParams, set_total_count
 from app.models import Vendor
 from app.models.enums import Category
 from app.schemas.vendor import VendorCreate, VendorResponse, VendorUpdate
@@ -11,9 +11,15 @@ router = APIRouter(prefix="/api/vendors", tags=["Vendors"])
 
 @router.get("/", response_model=list[VendorResponse])
 def list_vendors(
-    db: DbSession, category: Category | None = None, city: str | None = None
+    db: DbSession,
+    response: Response,
+    page: PageParams,
+    category: Category | None = None,
+    city: str | None = None,
 ) -> list[Vendor]:
-    return service.list_vendors(db, category=category, city=city)
+    items, total = service.list_vendors(db, category=category, city=city, page=page)
+    set_total_count(response, total)
+    return items
 
 
 @router.get("/{vendor_id}", response_model=VendorResponse)

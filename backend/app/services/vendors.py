@@ -5,17 +5,21 @@ from app.models import Vendor
 from app.models.enums import Category
 from app.schemas.vendor import VendorCreate, VendorUpdate
 from app.services.errors import NotFoundError
+from app.services.pagination import Page, paginate
 
 
 def list_vendors(
-    db: Session, category: Category | None = None, city: str | None = None
-) -> list[Vendor]:
+    db: Session,
+    category: Category | None = None,
+    city: str | None = None,
+    page: Page = Page(),
+) -> tuple[list[Vendor], int]:
     query = select(Vendor)
     if category:
         query = query.where(Vendor.category == category)
     if city:
         query = query.where(Vendor.city.ilike(f"%{city}%"))
-    return list(db.scalars(query.order_by(Vendor.name)))
+    return paginate(db, query.order_by(Vendor.name, Vendor.id), page)
 
 
 def get_vendor(db: Session, vendor_id: int) -> Vendor:

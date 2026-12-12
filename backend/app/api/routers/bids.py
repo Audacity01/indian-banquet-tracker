@@ -1,6 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
-from app.api.deps import DbSession
+from app.api.deps import DbSession, PageParams, set_total_count
 from app.models import Bid
 from app.models.enums import BidStatus
 from app.schemas.bid import BidCreate, BidResponse, BidUpdate
@@ -12,11 +12,17 @@ router = APIRouter(prefix="/api/bids", tags=["Bids"])
 @router.get("/", response_model=list[BidResponse])
 def list_bids(
     db: DbSession,
+    response: Response,
+    page: PageParams,
     event_id: int | None = None,
     vendor_id: int | None = None,
     status: BidStatus | None = None,
 ) -> list[Bid]:
-    return service.list_bids(db, event_id=event_id, vendor_id=vendor_id, status=status)
+    items, total = service.list_bids(
+        db, event_id=event_id, vendor_id=vendor_id, status=status, page=page
+    )
+    set_total_count(response, total)
+    return items
 
 
 @router.get("/{bid_id}", response_model=BidResponse)

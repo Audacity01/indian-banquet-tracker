@@ -1,6 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
-from app.api.deps import DbSession
+from app.api.deps import DbSession, PageParams, set_total_count
 from app.models import Cost
 from app.models.enums import Category
 from app.schemas.cost import CostCreate, CostResponse, CostUpdate
@@ -12,11 +12,17 @@ router = APIRouter(prefix="/api/costs", tags=["Costs"])
 @router.get("/", response_model=list[CostResponse])
 def list_costs(
     db: DbSession,
+    response: Response,
+    page: PageParams,
     event_id: int | None = None,
     category: Category | None = None,
     is_paid: bool | None = None,
 ) -> list[Cost]:
-    return service.list_costs(db, event_id=event_id, category=category, is_paid=is_paid)
+    items, total = service.list_costs(
+        db, event_id=event_id, category=category, is_paid=is_paid, page=page
+    )
+    set_total_count(response, total)
+    return items
 
 
 @router.get("/{cost_id}", response_model=CostResponse)

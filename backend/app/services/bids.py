@@ -8,12 +8,13 @@ Rules (each operation is one transaction):
 """
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import Bid, Cost, Event, Vendor
 from app.models.enums import BidStatus
 from app.schemas.bid import BidCreate, BidUpdate
 from app.services.errors import ConflictError, NotFoundError
+from app.services.pagination import Page, paginate
 
 
 def _cost_for(bid: Bid, vendor: Vendor) -> Cost:
@@ -53,15 +54,16 @@ def list_bids(
     event_id: int | None = None,
     vendor_id: int | None = None,
     status: BidStatus | None = None,
-) -> list[Bid]:
-    query = select(Bid)
+    page: Page = Page(),
+) -> tuple[list[Bid], int]:
+    query = select(Bid).options(selectinload(Bid.vendor), selectinload(Bid.event))
     if event_id:
         query = query.where(Bid.event_id == event_id)
     if vendor_id:
         query = query.where(Bid.vendor_id == vendor_id)
     if status:
         query = query.where(Bid.status == status)
-    return list(db.scalars(query.order_by(Bid.submitted_at.desc(), Bid.id.desc())))
+    return paginate(db, query.order_by(Bid.submitted_at.desc(), Bid.id.desc()), page)
 
 
 def get_bid(db: Session, bid_id: int) -> Bid:

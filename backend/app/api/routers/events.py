@@ -1,6 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
-from app.api.deps import DbSession
+from app.api.deps import DbSession, PageParams, set_total_count
 from app.models import Event
 from app.models.enums import EventStatus
 from app.schemas.event import EventCreate, EventResponse, EventUpdate
@@ -11,9 +11,15 @@ router = APIRouter(prefix="/api/events", tags=["Events"])
 
 @router.get("/", response_model=list[EventResponse])
 def list_events(
-    db: DbSession, status: EventStatus | None = None, city: str | None = None
+    db: DbSession,
+    response: Response,
+    page: PageParams,
+    status: EventStatus | None = None,
+    city: str | None = None,
 ) -> list[Event]:
-    return service.list_events(db, status=status, city=city)
+    items, total = service.list_events(db, status=status, city=city, page=page)
+    set_total_count(response, total)
+    return items
 
 
 @router.get("/{event_id}", response_model=EventResponse)

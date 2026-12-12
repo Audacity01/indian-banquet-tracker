@@ -3,8 +3,8 @@
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import case, func, select
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import Bid, Cost, Event, Vendor
 from app.models.enums import BidStatus, Category
@@ -105,42 +105,42 @@ def price_analysis(db: Session) -> list[PriceAnalysis]:
 
 
 def vendor_comparison(db: Session, category: Category | None = None) -> list[VendorPriceComparison]:
+    """One aggregate query: average bid, bid count and acceptance rate per vendor."""
+    accepted = func.sum(case((Bid.status == BidStatus.ACCEPTED, 1), else_=0))
     query = select(
         Vendor.id,
         Vendor.name,
         Vendor.category,
         func.avg(Bid.bid_amount).label("avg_bid"),
         func.count(Bid.id).label("total_bids"),
+        accepted.label("accepted"),
     ).join(Bid, Bid.vendor_id == Vendor.id)
     if category:
         query = query.where(Vendor.category == category)
-    rows = db.execute(query.group_by(Vendor.id, Vendor.name, Vendor.category)).all()
-    result = []
-    for r in rows:
-        accepted = (
-            db.scalar(
-                select(func.count(Bid.id)).where(
-                    Bid.vendor_id == r.id, Bid.status == BidStatus.ACCEPTED
-                )
-            )
-            or 0
+    query = query.group_by(Vendor.id, Vendor.name, Vendor.category).order_by(Vendor.name)
+    return [
+        VendorPriceComparison(
+            vendor_id=r.id,
+            vendor_name=r.name,
+            category=r.category,
+            avg_bid=_money(r.avg_bid),
+            total_bids=r.total_bids,
+            acceptance_rate=_percent(r.accepted or 0, r.total_bids),
         )
-        result.append(
-            VendorPriceComparison(
-                vendor_id=r.id,
-                vendor_name=r.name,
-                category=r.category,
-                avg_bid=_money(r.avg_bid),
-                total_bids=r.total_bids,
-                acceptance_rate=_percent(accepted, r.total_bids),
-            )
-        )
-    return result
+        for r in db.execute(query)
+    ]
 
 
 def recent_activity(db: Session) -> dict[str, list[dict[str, Any]]]:
-    recent_events = db.scalars(select(Event).order_by(Event.created_at.desc()).limit(5)).all()
-    recent_bids = db.scalars(select(Bid).order_by(Bid.submitted_at.desc()).limit(5)).all()
+    recent_events = db.scalars(
+        select(Event).order_by(Event.created_at.desc(), Event.id.desc()).limit(5)
+    ).all()
+    recent_bids = db.scalars(
+        select(Bid)
+        .options(selectinload(Bid.vendor), selectinload(Bid.event))
+        .order_by(Bid.submitted_at.desc(), Bid.id.desc())
+        .limit(5)
+    ).all()
     upcoming = db.scalars(
         select(Event).where(Event.event_date >= func.now()).order_by(Event.event_date).limit(5)
     ).all()

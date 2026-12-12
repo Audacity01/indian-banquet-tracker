@@ -7,17 +7,21 @@ from app.models import Event
 from app.models.enums import EventStatus
 from app.schemas.event import EventCreate, EventUpdate
 from app.services.errors import NotFoundError
+from app.services.pagination import Page, paginate
 
 
 def list_events(
-    db: Session, status: EventStatus | None = None, city: str | None = None
-) -> list[Event]:
+    db: Session,
+    status: EventStatus | None = None,
+    city: str | None = None,
+    page: Page = Page(),
+) -> tuple[list[Event], int]:
     query = select(Event)
     if status:
         query = query.where(Event.status == status)
     if city:
         query = query.where(Event.city.ilike(f"%{city}%"))
-    return list(db.scalars(query.order_by(Event.event_date.desc())))
+    return paginate(db, query.order_by(Event.event_date.desc(), Event.id.desc()), page)
 
 
 def get_event(db: Session, event_id: int) -> Event:
