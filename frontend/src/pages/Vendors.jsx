@@ -86,7 +86,7 @@ export default function Vendors() {
   };
 
   const remove = async (id) => {
-    if (!confirm('Delete this vendor? Their bids and costs will also be removed.')) return;
+    if (!confirm('Delete this vendor? Their bids and unpaid costs will also be removed.')) return;
     try {
       await deleteVendor(id);
       toast('Vendor deleted');

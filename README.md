@@ -113,10 +113,11 @@ $ curl -s -X POST localhost:8000/api/bids/ -H 'Content-Type: application/json' -
 2. **One accepted bid, one cost.** Accepting a bid creates a cost (vendor's category, bid amount) owned by
    that bid. Changing the accepted amount updates it; moving the bid out of Accepted, or deleting the bid,
    removes it.
-3. **Paid means settled.** A paid cost is never changed or removed through its bid (409). A bid's cost cannot
-   be deleted or moved to another vendor directly; change the bid instead.
+3. **Paid means settled.** A paid cost is never changed or removed through its bid or its vendor (409). A
+   bid's cost cannot be deleted or moved to another vendor directly; change the bid instead.
 4. **A paid cost has a payment date** (today if none is given); marking it unpaid clears the date.
-5. **Deleting an event or a vendor deletes its bids and costs**, in the same transaction.
+5. **Deleting an event deletes its bids and costs; deleting a vendor deletes its bids and unpaid costs**, in
+   the same transaction. A vendor with a paid cost is kept (409): money already paid stays on the books.
 6. **Every request is one transaction**: a rejected request changes nothing.
 
 ## Architecture

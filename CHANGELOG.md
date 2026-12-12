@@ -24,6 +24,8 @@ The first versioned release: the March 2026 prototype, restructured and hardened
   and duplicated when the event was renamed.
 - Accepting a bid creates exactly one cost, linked to the bid; leaving Accepted or deleting the bid removes
   it, and a paid cost is protected (409).
+- Deleting a vendor no longer removes paid costs from an event's books: it is refused (409) while any of
+  the vendor's costs is paid.
 - N+1 queries in the bid, cost and vendor-comparison endpoints; every operation is one transaction.
 
 ### Added

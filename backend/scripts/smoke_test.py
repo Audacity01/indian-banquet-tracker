@@ -116,12 +116,21 @@ def main() -> None:
             {"event_id": event["id"], "vendor_id": vendor["id"], "bid_amount": 0},
         )
         expect(status == 422, "an invalid bid is rejected with 422")
+
+        call("PUT", f"/api/bids/{bid['id']}", {"status": "Accepted"})
+        _, costs = call("GET", f"/api/costs/?event_id={event['id']}")
+        status, paid = call("PUT", f"/api/costs/{costs[0]['id']}", {"is_paid": True})
+        expect(status == 200 and paid["payment_date"] is not None, "a paid cost gets a date")
+        status, _ = call("DELETE", f"/api/vendors/{vendor['id']}")
+        expect(status == 409, "a vendor with a paid cost cannot be deleted")
     finally:
         call("DELETE", f"/api/events/{event['id']}")
         call("DELETE", f"/api/vendors/{vendor['id']}")
 
     status, _ = call("GET", f"/api/events/{event['id']}")
     expect(status == 404, "deleting the event cleans up after the test")
+    status, _ = call("GET", f"/api/vendors/{vendor['id']}")
+    expect(status == 404, "and then the vendor can go too")
     print("smoke test passed")
 
 
