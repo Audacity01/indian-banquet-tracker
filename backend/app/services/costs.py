@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Cost, Event, Vendor
 from app.schemas.cost import CostCreate, CostUpdate
-from app.services.errors import NotFoundError
+from app.services.errors import ConflictError, NotFoundError
 
 
 def list_costs(
@@ -19,7 +19,7 @@ def list_costs(
         query = query.where(Cost.category == category)
     if is_paid is not None:
         query = query.where(Cost.is_paid == is_paid)
-    return list(db.scalars(query.order_by(Cost.created_at.desc())))
+    return list(db.scalars(query.order_by(Cost.created_at.desc(), Cost.id.desc())))
 
 
 def get_cost(db: Session, cost_id: int) -> Cost:
@@ -43,7 +43,16 @@ def create_cost(db: Session, data: CostCreate) -> Cost:
 
 def update_cost(db: Session, cost_id: int, data: CostUpdate) -> Cost:
     cost = get_cost(db, cost_id)
-    for key, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    if cost.bid_id is not None and changes.get("vendor_id", cost.vendor_id) != cost.vendor_id:
+        raise ConflictError("This cost comes from an accepted bid; its vendor cannot change.")
+    if (
+        "vendor_id" in changes
+        and changes["vendor_id"]
+        and db.get(Vendor, changes["vendor_id"]) is None
+    ):
+        raise NotFoundError("Vendor not found")
+    for key, value in changes.items():
         setattr(cost, key, value)
     db.commit()
     db.refresh(cost)
@@ -51,5 +60,10 @@ def update_cost(db: Session, cost_id: int, data: CostUpdate) -> Cost:
 
 
 def delete_cost(db: Session, cost_id: int) -> None:
-    db.delete(get_cost(db, cost_id))
+    cost = get_cost(db, cost_id)
+    if cost.bid_id is not None:
+        raise ConflictError(
+            "This cost comes from an accepted bid; change or delete the bid instead."
+        )
+    db.delete(cost)
     db.commit()

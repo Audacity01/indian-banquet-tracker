@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.models.cost import Cost
     from app.models.event import Event
     from app.models.vendor import Vendor
 
@@ -27,6 +28,7 @@ class Bid(Base):
 
     event: Mapped[Event] = relationship(back_populates="bids")
     vendor: Mapped[Vendor] = relationship(back_populates="bids")
+    cost: Mapped[Cost | None] = relationship(back_populates="bid", cascade="all, delete-orphan")
 
     @property
     def event_name(self) -> str | None:

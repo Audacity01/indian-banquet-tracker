@@ -1,35 +1,52 @@
+"""Bids, and the cost an accepted bid creates.
+
+Rules (each operation is one transaction):
+- Accepting a bid creates exactly one cost for its event, at the bid amount, owned by the bid.
+- Changing the amount of an accepted bid updates that cost.
+- Moving a bid out of Accepted, or deleting it, removes that cost.
+- A paid cost is never changed or removed through its bid: the request fails with 409.
+"""
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Bid, Cost, Event, Vendor
 from app.schemas.bid import BidCreate, BidUpdate
-from app.services.errors import NotFoundError
+from app.services.errors import ConflictError, NotFoundError
+
+ACCEPTED = "Accepted"
 
 
-def _link_vendor_to_cost(db: Session, bid: Bid) -> None:
-    """An accepted bid becomes a cost for the event, at the bid amount."""
-    vendor = db.get(Vendor, bid.vendor_id)
-    if vendor is None:
-        return
-    existing = db.scalars(
-        select(Cost).where(Cost.event_id == bid.event_id, Cost.vendor_id == bid.vendor_id)
-    ).first()
-    if existing:
-        existing.actual_amount = bid.bid_amount
-        existing.description = f"Bid accepted from {vendor.name}"
-    else:
-        db.add(
-            Cost(
-                event_id=bid.event_id,
-                vendor_id=bid.vendor_id,
-                category=vendor.category,
-                description=f"Bid accepted from {vendor.name}",
-                estimated_amount=bid.bid_amount,
-                actual_amount=bid.bid_amount,
-                is_paid=0,
-            )
+def _cost_for(bid: Bid, vendor: Vendor) -> Cost:
+    return Cost(
+        event_id=bid.event_id,
+        vendor_id=bid.vendor_id,
+        category=vendor.category,
+        description=f"Accepted bid from {vendor.name}",
+        estimated_amount=bid.bid_amount,
+        actual_amount=bid.bid_amount,
+        is_paid=0,
+    )
+
+
+def _ensure_unpaid(cost: Cost, action: str) -> None:
+    if cost.is_paid:
+        raise ConflictError(
+            f"The cost created by this bid is already paid; mark it unpaid before you {action}."
         )
-    db.commit()
+
+
+def _apply_cost_rules(bid: Bid, amount_changed: bool) -> None:
+    if bid.status == ACCEPTED:
+        if bid.cost is None:
+            bid.cost = _cost_for(bid, bid.vendor)
+        elif amount_changed:
+            _ensure_unpaid(bid.cost, "change the bid amount")
+            bid.cost.estimated_amount = bid.bid_amount
+            bid.cost.actual_amount = bid.bid_amount
+    elif bid.cost is not None:
+        _ensure_unpaid(bid.cost, "move the bid out of Accepted")
+        bid.cost = None  # delete-orphan removes the row
 
 
 def list_bids(
@@ -45,7 +62,7 @@ def list_bids(
         query = query.where(Bid.vendor_id == vendor_id)
     if status:
         query = query.where(Bid.status == status)
-    return list(db.scalars(query.order_by(Bid.submitted_at.desc())))
+    return list(db.scalars(query.order_by(Bid.submitted_at.desc(), Bid.id.desc())))
 
 
 def get_bid(db: Session, bid_id: int) -> Bid:
@@ -58,28 +75,32 @@ def get_bid(db: Session, bid_id: int) -> Bid:
 def create_bid(db: Session, data: BidCreate) -> Bid:
     if db.get(Event, data.event_id) is None:
         raise NotFoundError("Event not found")
-    if db.get(Vendor, data.vendor_id) is None:
+    vendor = db.get(Vendor, data.vendor_id)
+    if vendor is None:
         raise NotFoundError("Vendor not found")
     bid = Bid(**data.model_dump())
+    bid.vendor = vendor
+    _apply_cost_rules(bid, amount_changed=False)
     db.add(bid)
     db.commit()
     db.refresh(bid)
-    if bid.status == "Accepted":
-        _link_vendor_to_cost(db, bid)
     return bid
 
 
 def update_bid(db: Session, bid_id: int, data: BidUpdate) -> Bid:
     bid = get_bid(db, bid_id)
+    old_amount = bid.bid_amount
     for key, value in data.model_dump(exclude_unset=True).items():
         setattr(bid, key, value)
+    _apply_cost_rules(bid, amount_changed=bid.bid_amount != old_amount)
     db.commit()
     db.refresh(bid)
-    if bid.status == "Accepted":
-        _link_vendor_to_cost(db, bid)
     return bid
 
 
 def delete_bid(db: Session, bid_id: int) -> None:
-    db.delete(get_bid(db, bid_id))
+    bid = get_bid(db, bid_id)
+    if bid.cost is not None:
+        _ensure_unpaid(bid.cost, "delete the bid")
+    db.delete(bid)
     db.commit()

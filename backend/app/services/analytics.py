@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Bid, Cost, Event, Vendor
-from app.schemas.analytics import DashboardStats, PriceAnalysis, VendorPriceComparison
+from app.schemas.analytics import DashboardStats, EventBudget, PriceAnalysis, VendorPriceComparison
 
 
 def dashboard(db: Session) -> DashboardStats:
@@ -14,6 +14,7 @@ def dashboard(db: Session) -> DashboardStats:
         total_events=db.scalar(select(func.count(Event.id))) or 0,
         total_vendors=db.scalar(select(func.count(Vendor.id))) or 0,
         total_bids=db.scalar(select(func.count(Bid.id))) or 0,
+        total_budget=round(total_budget, 2),
         total_estimated_cost=round(
             db.scalar(select(func.coalesce(func.sum(Cost.estimated_amount), 0))) or 0, 2
         ),
@@ -22,6 +23,44 @@ def dashboard(db: Session) -> DashboardStats:
         pending_bids=db.scalar(select(func.count(Bid.id)).where(Bid.status == "Pending")) or 0,
         accepted_bids=db.scalar(select(func.count(Bid.id)).where(Bid.status == "Accepted")) or 0,
     )
+
+
+def budget_overview(db: Session, event_id: int | None = None) -> list[EventBudget]:
+    """Budget against estimated and actual cost, per event. The budget is never a cost row."""
+    totals = (
+        select(
+            Cost.event_id,
+            func.sum(Cost.estimated_amount).label("estimated"),
+            func.sum(Cost.actual_amount).label("actual"),
+        )
+        .group_by(Cost.event_id)
+        .subquery()
+    )
+    query = (
+        select(
+            Event.id,
+            Event.name,
+            Event.budget,
+            func.coalesce(totals.c.estimated, 0).label("estimated"),
+            func.coalesce(totals.c.actual, 0).label("actual"),
+        )
+        .outerjoin(totals, totals.c.event_id == Event.id)
+        .order_by(Event.event_date)
+    )
+    if event_id:
+        query = query.where(Event.id == event_id)
+    return [
+        EventBudget(
+            event_id=r.id,
+            event_name=r.name,
+            budget=round(r.budget, 2),
+            estimated_cost=round(r.estimated, 2),
+            actual_cost=round(r.actual, 2),
+            remaining=round(r.budget - r.actual, 2),
+            utilization=round(r.actual / r.budget * 100, 2) if r.budget else 0,
+        )
+        for r in db.execute(query)
+    ]
 
 
 def price_analysis(db: Session) -> list[PriceAnalysis]:

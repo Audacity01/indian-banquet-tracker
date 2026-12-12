@@ -5,6 +5,7 @@ class DashboardStats(BaseModel):
     total_events: int
     total_vendors: int
     total_bids: int
+    total_budget: float
     total_estimated_cost: float
     total_actual_cost: float
     budget_utilization: float
@@ -27,3 +28,15 @@ class VendorPriceComparison(BaseModel):
     avg_bid: float
     total_bids: int
     acceptance_rate: float
+
+
+class EventBudget(BaseModel):
+    """An event's budget next to the costs recorded against it."""
+
+    event_id: int
+    event_name: str
+    budget: float
+    estimated_cost: float
+    actual_cost: float
+    remaining: float
+    utilization: float

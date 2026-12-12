@@ -30,6 +30,7 @@ class CostResponse(BaseModel):
     id: int
     event_id: int
     vendor_id: int | None
+    bid_id: int | None
     category: str
     description: str | None
     estimated_amount: float
