@@ -17,6 +17,7 @@ from app.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.api.routers import analytics, bids, costs, events, health, meta, vendors
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.core.telemetry import configure_telemetry
 from app.db.session import create_db_engine, create_session_factory
 from app.services.errors import DomainError
 
@@ -32,7 +33,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.info(
             "starting",
-            extra={"version": __version__, "database": engine.dialect.name},
+            extra={
+                "version": __version__,
+                "database": engine.dialect.name,
+                "telemetry": app.state.telemetry,
+            },
         )
         yield
         engine.dispose()
@@ -59,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     # Added last, so it is the outermost: it sees every request, including failed ones.
     app.add_middleware(RequestContextMiddleware)
+    app.state.telemetry = configure_telemetry(app, engine, settings)
 
     @app.exception_handler(DomainError)
     async def domain_error(_request: Request, exc: DomainError) -> JSONResponse:

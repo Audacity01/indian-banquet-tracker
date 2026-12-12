@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["json", "text"] = "json"
 
+    # Telemetry is off unless one of these is set (see app/core/telemetry.py).
+    applicationinsights_connection_string: SecretStr | None = None
+    otel_console_exporter: bool = False
+    otel_service_name: str = "banquet-tracker-api"
+
     cors_origins: Annotated[list[str], NoDecode] = [
         "http://localhost:3000",
         "http://localhost:5173",
